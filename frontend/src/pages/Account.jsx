@@ -187,7 +187,7 @@ const SavedMatches = ({ stamp }) => {
               <li key={m.match_id} className="py-3 flex items-center gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="font-bold truncate">
-                    {m.team_a || m.team_b ? `${m.team_a || "Home"} vs ${m.team_b || "Away"}` : "Untitled match"}
+                    {m.title || (m.team_a || m.team_b ? `${m.team_a || "Home"} vs ${m.team_b || "Away"}` : "Untitled match")}
                     {isCurrent && (
                       <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[11px] font-bold">
                         CURRENT

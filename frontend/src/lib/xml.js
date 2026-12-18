@@ -63,7 +63,8 @@ export const buildFileName = (teamA, teamB, date = new Date()) => {
   return `${clean(teamA, "TEAM_A")}_vs_${clean(teamB, "TEAM_B")}_${dateStamp(date)}.xml`;
 };
 
-// Share sheet on phones when the browser accepts the file, plain download otherwise
+// Share sheet on phones when the browser accepts the file, plain download otherwise.
+// Resolves to true when the file was shared or downloaded, false when cancelled or failed.
 export const exportXml = async (instances, teamA, teamB, date) => {
   const text = generateXmlFromInstances(instances);
   const filename = buildFileName(teamA, teamB, date);
@@ -73,13 +74,15 @@ export const exportXml = async (instances, teamA, teamB, date) => {
       const file = new File([text], filename, { type: "application/xml" });
       if (navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: filename });
-        return;
+        return true;
       }
     } catch (err) {
-      if (err?.name === "AbortError") return; // user closed the share sheet
+      if (err?.name === "AbortError") return false; // user closed the share sheet
     }
   }
   if (!downloadText(filename, text)) {
     window.alert("Download failed. If you opened this inside another app (WhatsApp, Instagram...), open it in Safari/Chrome instead.");
+    return false;
   }
+  return true;
 };

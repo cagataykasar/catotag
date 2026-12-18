@@ -2,9 +2,10 @@
 import React, { useState } from "react";
 import Match from "./pages/Match";
 import Tags from "./pages/Tags";
+import Archive from "./pages/Archive";
 import Account from "./pages/Account";
 import { Logo } from "./components/ui";
-import { StopwatchIcon, TagIcon, UserIcon } from "./components/Icons";
+import { ArchiveIcon, StopwatchIcon, TagIcon, UserIcon } from "./components/Icons";
 import { AUTH_KEY } from "./lib/api";
 import useCloudSync from "./lib/sync";
 import useStoredState from "./lib/useStoredState";
@@ -14,6 +15,7 @@ import "./index.css";
 const PAGES = [
   { label: "Match", Icon: StopwatchIcon },
   { label: "Tags", Icon: TagIcon },
+  { label: "Archive", Icon: ArchiveIcon },
   { label: "Account", Icon: UserIcon },
 ];
 
@@ -61,12 +63,13 @@ function App() {
         {/* Pages stay mounted so switching tabs never resets a running match */}
         <div hidden={active !== 0}><Match /></div>
         <div hidden={active !== 1}><Tags /></div>
-        {active === 2 && <Account auth={auth} sync={sync} />}
+        {active === 2 && <Archive />}
+        {active === 3 && <Account auth={auth} sync={sync} />}
       </main>
 
       {/* Mobile: thumb-reachable bottom tab bar */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-3 bg-ink-900/95 backdrop-blur border-t border-ink-700"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 bg-ink-900/95 backdrop-blur border-t border-ink-700"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         {PAGES.map(({ label, Icon }, i) => (
