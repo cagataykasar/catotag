@@ -8,6 +8,7 @@ import { StopwatchIcon, TagIcon, UserIcon } from "./components/Icons";
 import { AUTH_KEY } from "./lib/api";
 import useCloudSync from "./lib/sync";
 import useStoredState from "./lib/useStoredState";
+import useTheme from "./lib/theme";
 import "./index.css";
 
 const PAGES = [
@@ -28,6 +29,7 @@ function App() {
   const [active, setActive] = useState(0);
   const [auth] = useStoredState(AUTH_KEY, null);
   const sync = useCloudSync(auth?.username || null);
+  useTheme(); // applies the chosen theme, also when it changes in another tab
   const syncDot = auth ? SYNC_DOT[sync.status] : null;
 
   const Dot = ({ className = "" }) =>

@@ -33,6 +33,6 @@ export const miniInputClass =
 
 export const Logo = ({ className = "" }) => (
   <span className={`font-extrabold tracking-tight ${className}`}>
-    cato<span className="text-accent">tag</span>
+    cato<span className="text-accent theme-glow">tag</span>
   </span>
 );
