@@ -1,4 +1,6 @@
 // tailwind.config.js
+const themeColor = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 module.exports = {
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
@@ -6,19 +8,20 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // Theme colors come from CSS variables (see index.css), stored as "R G B"
+      // so opacity modifiers such as bg-ink-900/95 keep working
       colors: {
-        // Scoreboard-style dark palette
         ink: {
-          950: "#07090d",
-          900: "#0e1218",
-          800: "#161c25",
-          700: "#212935",
-          600: "#2e3847",
-          400: "#8c97a8",
-          200: "#cbd3de",
+          950: themeColor("ink-950"),
+          900: themeColor("ink-900"),
+          800: themeColor("ink-800"),
+          700: themeColor("ink-700"),
+          600: themeColor("ink-600"),
+          400: themeColor("ink-400"),
+          200: themeColor("ink-200"),
         },
-        accent: "#c6f432",
-        live: "#ff3b3b",
+        accent: themeColor("accent"),
+        live: themeColor("live"),
       },
       keyframes: {
         flash: {

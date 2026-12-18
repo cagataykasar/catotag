@@ -2,13 +2,78 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Themes: colors as "R G B" channels (used by tailwind.config.js), chosen on the Account page.
+   Every theme is dark: surfaces go from ink-950 (page) to ink-600, text is light. */
+:root,
+[data-theme="midnight"] {
+  --ink-950: 7 9 13;
+  --ink-900: 14 18 24;
+  --ink-800: 22 28 37;
+  --ink-700: 33 41 53;
+  --ink-600: 46 56 71;
+  --ink-400: 140 151 168;
+  --ink-200: 203 211 222;
+  --accent: 198 244 50;
+  --live: 255 59 59;
+  --text: 244 246 250;
+  --page-bg: rgb(var(--ink-950));
+  --glow: none;
+}
+
+[data-theme="pitch"] {
+  --ink-950: 6 20 14;
+  --ink-900: 10 30 21;
+  --ink-800: 15 42 30;
+  --ink-700: 22 57 41;
+  --ink-600: 33 76 55;
+  --ink-400: 142 178 158;
+  --ink-200: 204 228 214;
+  --accent: 250 204 21;
+  --live: 255 82 82;
+  --text: 244 250 246;
+  /* Mowed-grass stripes */
+  --page-bg: repeating-linear-gradient(180deg, rgb(255 255 255 / 0.025) 0 96px, transparent 96px 192px),
+    rgb(var(--ink-950));
+  --glow: none;
+}
+
+[data-theme="neon"] {
+  --ink-950: 16 8 28;
+  --ink-900: 27 14 46;
+  --ink-800: 39 20 64;
+  --ink-700: 55 29 88;
+  --ink-600: 76 42 116;
+  --ink-400: 184 160 212;
+  --ink-200: 232 216 246;
+  --accent: 255 61 154;
+  --live: 255 122 61;
+  --text: 255 245 251;
+  /* Sunset glow over a purple night sky */
+  --page-bg: radial-gradient(120% 55% at 50% 0%, rgb(255 122 61 / 0.32), rgb(255 61 154 / 0.14) 45%, transparent 75%),
+    linear-gradient(180deg, rgb(30 12 58), rgb(var(--ink-950)) 65%);
+  --glow: 0 0 10px rgb(var(--accent) / 0.65), 0 0 28px rgb(var(--accent) / 0.35);
+}
+
 html, body, #root {
   height: 100%;
 }
 body {
-  background: #07090d;
-  color: #f4f6fa;
+  background-color: rgb(var(--ink-950));
+  color: rgb(var(--text));
   -webkit-tap-highlight-color: transparent;
+}
+/* Fixed layer instead of background-attachment: fixed, which iOS Safari ignores */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--page-bg);
+  pointer-events: none;
+}
+/* Neon text glow; no effect in themes without one */
+.theme-glow {
+  text-shadow: var(--glow);
 }
 
 /* Leave room for the mobile bottom tab bar (and the iPhone home indicator) */

@@ -26,6 +26,10 @@ It is designed for match analysts who record a match on camera. While the record
 - Overlapping buttons are prevented. Tags without an explicit position are placed automatically, with each group starting on a new row.
 - Presets store a complete tag set together with its layout and can be applied at any time.
 
+### Appearance
+- Three dark themes, selectable per device on the *Account* page: *Midnight* (default), *Pitch* and *Neon Sunset*.
+- All themes meet WCAG AA contrast for text and controls.
+
 ### Reliability
 - Offline-first: all data is stored on the device and the application works without a network connection.
 - The current match is saved automatically after every change and restored when the application is reopened.

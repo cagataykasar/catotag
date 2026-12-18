@@ -243,7 +243,7 @@ const Match = () => {
             className={`w-3 h-3 rounded-full shrink-0 ${isRunning ? "bg-live animate-pulse" : "bg-ink-600"}`}
             title={isRunning ? "Running" : "Stopped"}
           />
-          <div className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight leading-none">
+          <div className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight leading-none theme-glow">
             {formatTime(elapsedMs)}
           </div>
           <div className="ml-auto flex gap-2">

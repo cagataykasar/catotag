@@ -5,6 +5,7 @@ import { readStored } from "../lib/useStoredState";
 import { exportXml } from "../lib/xml";
 import { Card, inputClass } from "../components/ui";
 import { DownloadIcon, MailIcon, XIcon } from "../components/Icons";
+import ThemePicker from "../components/ThemePicker";
 
 const STATUS_TEXT = {
   idle: "Not synced yet",
@@ -294,6 +295,7 @@ const Account = ({ auth, sync }) => {
       <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
         <h1 className="text-2xl font-extrabold">Account</h1>
         <AuthForms />
+        <ThemePicker />
         <Contact />
       </div>
     );
@@ -332,6 +334,7 @@ const Account = ({ auth, sync }) => {
       </Card>
 
       {/* Reload the list after uploads and after every successful sync */}
+      <ThemePicker />
       <SavedMatches stamp={`${sync.matchesStamp}-${sync.lastSyncedAt}`} />
       <DeleteAccount />
       <Contact />
