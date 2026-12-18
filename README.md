@@ -218,6 +218,10 @@ createdb catotag_test
 TEST_DATABASE_URL=postgresql://USER@localhost/catotag_test venv/bin/python -m pytest tests
 ```
 
+## Contributing
+
+Changes reach `main` only through reviewed pull requests that pass the automated checks. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, branch naming and merge requirements.
+
 ## History
 
 The first version of this project was a Flask prototype. It is preserved in the Git history.
