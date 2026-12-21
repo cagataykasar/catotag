@@ -1,11 +1,11 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { formatTime } from "../lib/tags";
-import { alignToVideo, buildFileName, exportXml } from "../lib/xml";
+import { alignToVideo, buildFileName } from "../lib/xml";
 import { buttonClass, inputClass, sectionTitleClass } from "./ui";
 import { DownloadIcon, XIcon } from "./Icons";
 
 const MatchExportSheet = ({
-  instances, teamA, setTeamA, teamB, setTeamB, videoOffset, offsetText, updateOffset, onNewMatch, onDismiss,
+  instances, teamA, setTeamA, teamB, setTeamB, videoOffset, offsetText, updateOffset, onDownload, archived, onNewMatch, onDismiss,
 }) => {
   const dialogRef = useRef(null);
   // Keep "after" selected even when the user chooses it before entering the duration.
@@ -90,14 +90,17 @@ const MatchExportSheet = ({
         </div>
         <div className="text-center">
           <button
-            onClick={() => exportXml(instances, teamA, teamB, undefined, videoOffset)}
+            onClick={onDownload}
             disabled={count === 0}
             className={`${buttonClass.primary} w-full`}
           >
             <DownloadIcon className="w-5 h-5" />
             Download XML · {count}
           </button>
-          <p className="text-xs text-ink-400 break-all my-2">{buildFileName(teamA, teamB)}</p>
+          <p className="text-xs text-ink-400 break-all my-2">
+            {buildFileName(teamA, teamB)}
+            {archived && <span className="text-ink-200"> · In archive. Exporting again updates it.</span>}
+          </p>
           <button onClick={onNewMatch} className="h-11 px-3 rounded text-sm font-semibold text-live hover:bg-live/10">
             New match
           </button>

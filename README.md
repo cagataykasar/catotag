@@ -26,6 +26,12 @@ It is designed for match analysts who record a match on camera. While the record
 - Overlapping buttons are prevented. Tags without an explicit position are placed automatically, with each group starting on a new row.
 - Presets store a complete tag set together with its layout and can be applied at any time.
 
+### Archive
+- A match is archived on the device as soon as its XML is shared or downloaded. Exporting it again updates the archived copy.
+- The *Archive* page lists all archived matches. Each one can be given a title, its team names can be corrected, and its XML can be downloaded again.
+- Search finds matches by title, team name or date, ignoring case and accents (for example, `fenerbahce` finds *Fenerbahçe*).
+- When signed in, the archive is backed up to the account, and changes made on one device appear on the others.
+
 ### Appearance
 - Three dark themes, selectable per device on the *Account* page: *Midnight* (default), *Pitch* and *Neon Sunset*.
 - All themes meet WCAG AA contrast for text and controls.
@@ -91,9 +97,9 @@ backend/
   models.py          Database models
   tests/             API and security tests (pytest)
 frontend/
-  src/pages/         Match, Tags and Account pages
+  src/pages/         Match, Tags, Archive and Account pages
   src/components/    Layout editor, icons and shared UI elements
-  src/lib/           Storage, synchronisation, API client, layout and XML helpers
+  src/lib/           Storage, archive, synchronisation, API client, layout and XML helpers
 ```
 
 ## Getting started

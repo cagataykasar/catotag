@@ -17,6 +17,8 @@ import { STORAGE_EVENT } from "../lib/useStoredState";
 import MatchExportSheet from "../components/MatchExportSheet";
 import MatchRuler, { tapSecond, timeRange } from "../components/MatchRuler";
 import { sectionTitleClass } from "../components/ui";
+import { exportXml } from "../lib/xml";
+import { ARCHIVE_KEY, archiveMatch, displayTitle, normalizeArchive } from "../lib/archive";
 import { DownloadIcon, PauseIcon, PlayIcon, ResetIcon, XIcon } from "../components/Icons";
 
 const LOG_PREVIEW = 8;
@@ -69,6 +71,7 @@ const Match = () => {
   const [tagTypes] = useStoredState(TAGS_KEY, [], normalizeTags);
   const [defaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
   const [layout] = useStoredState(LAYOUT_KEY, DEFAULT_LAYOUT, normalizeLayout);
+  const [archive] = useStoredState(ARCHIVE_KEY, [], normalizeArchive);
   const [matchId, setMatchId] = useState(() => saved?.id || newMatchId());
   const [createdAt, setCreatedAt] = useState(() => saved?.createdAt || new Date().toISOString());
   const [instances, setInstances] = useState(saved?.instances || []); // schema-aligned entries
@@ -316,6 +319,29 @@ const Match = () => {
     setOffsetText(text);
     const sec = parseDuration(text, 1);
     setVideoOffset(sign * (sec ?? 0));
+  };
+
+  const archived = archive.find((e) => e.id === matchId);
+
+  // Exports the XML aligned to the video; a match goes to the archive once its XML has been
+  // shared or downloaded, and exporting again updates the archived copy
+  const handleDownloadXml = async () => {
+    const exported = await exportXml(instances, teamA, teamB, undefined, videoOffset);
+    if (!exported) return;
+    const match = { id: matchId, createdAt, instances, teamA, teamB, accumulatedMs: getElapsedMs(), videoOffset };
+    if (archiveMatch(match)) {
+      showToast({
+        color: "rgb(var(--accent))",
+        title: archived ? "Archive updated" : "Saved to archive",
+        detail: displayTitle({ title: archived?.title, teamA, teamB }),
+      });
+    } else {
+      showToast({
+        color: "rgb(var(--live))",
+        title: "Could not save to archive",
+        detail: "Device storage is full. Delete old matches in the Archive tab.",
+      });
+    }
   };
 
   // Tag buttons placed on the grid designed in the Tags page
@@ -579,6 +605,8 @@ const Match = () => {
           videoOffset={videoOffset}
           offsetText={offsetText}
           updateOffset={updateOffset}
+          onDownload={handleDownloadXml}
+          archived={!!archived}
           onNewMatch={handleNewMatch}
           onDismiss={() => setShowExport(false)}
         />

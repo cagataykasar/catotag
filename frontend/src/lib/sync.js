@@ -3,12 +3,14 @@ import { ApiError, api } from "./api";
 import { STORAGE_EVENT, readStored, writeStored } from "./useStoredState";
 import { DEFAULTS_KEY, PRESETS_KEY, TAGS_KEY } from "./tags";
 import { LAYOUT_KEY } from "./layout";
+import { ARCHIVE_KEY, archiveFields, normalizeEntry, readArchive, writeArchive } from "./archive";
 
 // Offline-first cloud backup. localStorage stays the source of truth on the device;
 // changes are uploaded in the background whenever a user is signed in and online.
 
 export const MATCH_KEY = "catotag.match";
-const META_KEY = "catotag.syncMeta"; // { user, settingsVersion, settingsDirty, matchDirty }
+// { user, settingsVersion, settingsDirty, matchDirty, archiveDirty: [ids], archiveDeleted: [ids] }
+const META_KEY = "catotag.syncMeta";
 
 const SETTINGS_FIELDS = { tags: TAGS_KEY, layout: LAYOUT_KEY, defaults: DEFAULTS_KEY, presets: PRESETS_KEY };
 const SETTINGS_KEYS = Object.values(SETTINGS_FIELDS);
@@ -17,6 +19,9 @@ const MATCH_DELAY_MS = 3000;
 const RETRY_MS = 30000;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const byId = (list) => Object.fromEntries(list.map((e) => [e.id, e]));
+const withoutId = (list, id) => (list || []).filter((x) => x !== id);
+const withId = (list, id) => [...withoutId(list, id), id];
 
 const readSettings = () =>
   Object.fromEntries(Object.entries(SETTINGS_FIELDS).map(([field, key]) => [field, readStored(key, null)]));
@@ -47,6 +52,7 @@ function createEngine(report) {
   let queue = Promise.resolve();
   let lastMatch = readStored(MATCH_KEY, null);
   let finishedMatch = null; // previous match replaced by "New match" before its last upload
+  let lastArchive = byId(readArchive()); // to tell which archive entries changed or were deleted
   const timers = {};
 
   const run = (task) => {
@@ -111,19 +117,92 @@ function createEngine(report) {
     return useRemote ? applyRemote() : push(remote.version);
   }
 
+  // The cloud copy of a match also carries its archive title, so either upload keeps it
+  const withArchive = (match) => ({ ...match, ...archiveFields(readArchive().find((e) => e.id === match.id)) });
+
   async function syncMatch() {
     if (finishedMatch) {
       const done = finishedMatch;
-      await api(`/sync/matches/${done.id}`, { method: "PUT", body: { data: done } });
+      await api(`/sync/matches/${done.id}`, { method: "PUT", body: { data: withArchive(done) } });
       if (finishedMatch === done) finishedMatch = null;
       report({ matchUploaded: true });
     }
     if (!readMeta().matchDirty) return;
     const match = readStored(MATCH_KEY, null);
     if (!match?.id || !matchHasContent(match)) return writeMeta({ matchDirty: false });
-    await api(`/sync/matches/${match.id}`, { method: "PUT", body: { data: match } });
+    await api(`/sync/matches/${match.id}`, { method: "PUT", body: { data: withArchive(match) } });
     writeMeta({ matchDirty: !same(readStored(MATCH_KEY, null), match) });
     report({ matchUploaded: true });
+  }
+
+  // Uploads archive edits and deletions; with `pull`, also brings in matches archived on other devices
+  async function syncArchive(pull) {
+    let uploaded = false;
+    for (const id of readMeta().archiveDeleted || []) {
+      try {
+        await api(`/sync/matches/${id}`, { method: "DELETE" });
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      }
+      writeMeta({ archiveDeleted: withoutId(readMeta().archiveDeleted, id) });
+      uploaded = true;
+    }
+
+    for (const id of readMeta().archiveDirty || []) {
+      const entry = readArchive().find((e) => e.id === id);
+      if (entry) {
+        // The match still open on the Match page may have newer tags than the archived snapshot
+        const current = readStored(MATCH_KEY, null);
+        const data = current?.id === id ? withArchive(current) : entry;
+        await api(`/sync/matches/${id}`, { method: "PUT", body: { data } });
+        uploaded = true;
+      }
+      // Edits made during the upload stay dirty and go up next round
+      if (!entry || same(readArchive().find((e) => e.id === id), entry)) {
+        writeMeta({ archiveDirty: withoutId(readMeta().archiveDirty, id) });
+      }
+    }
+    if (uploaded) report({ matchUploaded: true });
+    if (!pull) return;
+
+    const meta = readMeta();
+    const skip = new Set([...(meta.archiveDirty || []), ...(meta.archiveDeleted || []), readStored(MATCH_KEY, null)?.id]);
+    const local = byId(readArchive());
+    const remote = await api("/sync/matches");
+    const archivedRemote = new Set(remote.filter((s) => s.archived).map((s) => s.match_id));
+    // Every local entry that was never uploaded is dirty, so a clean one missing from the account
+    // was deleted (or un-archived) on another device
+    const gone = Object.keys(local).filter((id) => !archivedRemote.has(id) && !skip.has(id));
+    const changed = remote.filter(
+      (s) =>
+        s.archived &&
+        !skip.has(s.match_id) &&
+        (!local[s.match_id] ||
+          local[s.match_id].title !== s.title ||
+          local[s.match_id].teamA !== s.team_a ||
+          local[s.match_id].teamB !== s.team_b ||
+          local[s.match_id].instances.length !== s.tag_count)
+    );
+    if (!changed.length && !gone.length) return;
+    const incoming = [];
+    for (const s of changed) {
+      const full = await api(`/sync/matches/${s.match_id}`);
+      const entry = normalizeEntry({ ...(full.data || {}), id: s.match_id });
+      if (entry) incoming.push(entry);
+    }
+    // Entries edited or deleted on this device in the meantime keep the local version
+    const latest = readMeta();
+    const keepLocal = new Set([...(latest.archiveDirty || []), ...(latest.archiveDeleted || [])]);
+    const merged = byId(readArchive());
+    for (const entry of incoming) if (!keepLocal.has(entry.id)) merged[entry.id] = entry;
+    for (const id of gone) if (!keepLocal.has(id)) delete merged[id];
+    applying = true;
+    try {
+      writeArchive(Object.values(merged));
+    } finally {
+      applying = false;
+    }
+    lastArchive = byId(readArchive());
   }
 
   const sync = (parts) =>
@@ -133,13 +212,15 @@ function createEngine(report) {
       try {
         if (parts.settings) await syncSettings();
         if (parts.match) await syncMatch();
+        // After the match upload, so a deleted archive entry is not recreated by a pending upload
+        if (parts.archive) await syncArchive(!!parts.pull);
         report({ status: "synced" });
       } catch (err) {
         fail(err);
       }
     });
 
-  const syncAll = () => sync({ settings: true, match: true });
+  const syncAll = () => sync({ settings: true, match: true, archive: true, pull: true });
 
   const schedule = (kind, delay) => {
     clearTimeout(timers[kind]);
@@ -162,12 +243,31 @@ function createEngine(report) {
       lastMatch = current;
       writeMeta({ matchDirty: true });
       schedule("match", MATCH_DELAY_MS);
+    } else if (key === ARCHIVE_KEY) {
+      const current = byId(readArchive());
+      let { archiveDirty = [], archiveDeleted = [] } = readMeta();
+      for (const id of Object.keys(current)) {
+        if (!same(lastArchive[id], current[id])) {
+          archiveDirty = withId(archiveDirty, id);
+          archiveDeleted = withoutId(archiveDeleted, id);
+        }
+      }
+      for (const id of Object.keys(lastArchive)) {
+        if (!current[id]) {
+          archiveDeleted = withId(archiveDeleted, id);
+          archiveDirty = withoutId(archiveDirty, id);
+        }
+      }
+      lastArchive = current;
+      writeMeta({ archiveDirty, archiveDeleted });
+      schedule("archive", MATCH_DELAY_MS);
     }
   };
 
   const retry = () => {
     const meta = readMeta();
-    if (user && (meta.settingsDirty || meta.matchDirty || finishedMatch)) syncAll();
+    const archivePending = (meta.archiveDirty?.length || 0) + (meta.archiveDeleted?.length || 0) > 0;
+    if (user && (meta.settingsDirty || meta.matchDirty || archivePending || finishedMatch)) syncAll();
   };
 
   return {
@@ -187,7 +287,14 @@ function createEngine(report) {
       if (!username) return report({ status: "idle" });
       if (readMeta().user !== username) {
         // First sign-in of this account on this device: everything local counts as unsynced
-        writeMeta({ user: username, settingsVersion: undefined, settingsDirty: true, matchDirty: true });
+        writeMeta({
+          user: username,
+          settingsVersion: undefined,
+          settingsDirty: true,
+          matchDirty: true,
+          archiveDirty: readArchive().map((e) => e.id),
+          archiveDeleted: [],
+        });
       }
       syncAll();
     },

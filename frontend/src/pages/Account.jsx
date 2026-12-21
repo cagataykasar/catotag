@@ -195,7 +195,9 @@ const SavedMatches = ({ stamp }) => {
               <li key={m.match_id} className="py-3 flex items-center gap-1.5">
                 <div className="flex-1 min-w-0 pr-2">
                   <div className="font-display font-bold text-xl uppercase tracking-[0.03em] text-fg truncate">
-                    {m.team_a || m.team_b ? (
+                    {m.title ? (
+                      m.title
+                    ) : m.team_a || m.team_b ? (
                       <>
                         {m.team_a || "Home"}{" "}
                         <span className="text-ink-400 font-semibold">vs</span>{" "}

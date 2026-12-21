@@ -137,6 +137,22 @@ def test_matches_crud_and_summary():
     assert client.get(f"/sync/matches/{MATCH_ID}", headers=h).status_code == 404
 
 
+def test_archived_match_summary():
+    h = headers_for("dana")
+    plain = {"teamA": "Home", "instances": []}
+    client.put(f"/sync/matches/{MATCH_ID}", headers=h, json={"data": plain})
+    summary = client.get("/sync/matches", headers=h).json()[0]
+    assert summary["archived"] is False and summary["title"] == ""
+
+    archived = {**plain, "title": "Derby " + "x" * 200, "archivedAt": "2026-12-18T19:00:00.000Z"}
+    client.put(f"/sync/matches/{MATCH_ID}", headers=h, json={"data": archived})
+    summary = client.get("/sync/matches", headers=h).json()[0]
+    assert summary["archived"] is True
+    assert summary["title"].startswith("Derby ") and len(summary["title"]) == 100
+    # The full document, title included, is returned unchanged
+    assert client.get(f"/sync/matches/{MATCH_ID}", headers=h).json()["data"] == archived
+
+
 def test_users_cannot_touch_each_others_data():
     owner = headers_for("erin")
     other = headers_for("frank")

@@ -85,3 +85,25 @@ export const DownloadIcon = (props) => (
     <path d="M5 21h14" />
   </svg>
 );
+
+export const ArchiveIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <rect x="3" y="4" width="18" height="5" rx="1" />
+    <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" />
+    <path d="M10 13h4" />
+  </svg>
+);
+
+export const SearchIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </svg>
+);
+
+export const PencilIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+);
