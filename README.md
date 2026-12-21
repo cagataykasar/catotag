@@ -33,6 +33,7 @@ It is designed for match analysts who record a match on camera. While the record
 ### Reliability
 - Offline-first: all data is stored on the device and the application works without a network connection.
 - The current match is saved automatically after every change and restored when the application is reopened.
+- After the first visit, a service worker caches the application shell so the app opens without a network connection.
 
 ### Accounts and cloud backup (optional)
 - Users can create an account to back up their tags, layout, default clip window, presets and matches.

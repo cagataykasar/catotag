@@ -4,6 +4,7 @@ import Match from "./pages/Match";
 import Tags from "./pages/Tags";
 import Account from "./pages/Account";
 import { Logo } from "./components/ui";
+import SwBanner from "./components/SwBanner";
 import { StopwatchIcon, TagIcon, UserIcon } from "./components/Icons";
 import { AUTH_KEY } from "./lib/api";
 import useCloudSync from "./lib/sync";
@@ -63,6 +64,9 @@ function App() {
         <div hidden={active !== 1}><Tags /></div>
         {active === 2 && <Account auth={auth} sync={sync} />}
       </main>
+
+      {/* Service worker offline-ready confirmation and update banner */}
+      <SwBanner />
 
       {/* Mobile: thumb-reachable bottom tab bar */}
       <nav
