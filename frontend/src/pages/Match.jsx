@@ -14,6 +14,7 @@ import { DEFAULT_LAYOUT, LAYOUT_KEY, gridArea, normalizeLayout, resolveLayout } 
 import { MATCH_KEY, newMatchId } from "../lib/sync";
 import { STORAGE_EVENT } from "../lib/useStoredState";
 import { buildFileName, exportXml } from "../lib/xml";
+import { ARCHIVE_KEY, archiveMatch, displayTitle, normalizeArchive } from "../lib/archive";
 import { inputClass } from "../components/ui";
 import { DownloadIcon, PauseIcon, PlayIcon, ResetIcon, XIcon } from "../components/Icons";
 
@@ -47,6 +48,7 @@ const Match = () => {
   const [tagTypes] = useStoredState(TAGS_KEY, [], normalizeTags);
   const [defaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
   const [layout] = useStoredState(LAYOUT_KEY, DEFAULT_LAYOUT, normalizeLayout);
+  const [archive] = useStoredState(ARCHIVE_KEY, [], normalizeArchive);
   const [matchId, setMatchId] = useState(() => saved?.id || newMatchId());
   const [createdAt, setCreatedAt] = useState(() => saved?.createdAt || new Date().toISOString());
   const [instances, setInstances] = useState(saved?.instances || []); // schema-aligned entries
@@ -216,7 +218,28 @@ const Match = () => {
     });
   };
 
-  const handleDownloadXml = () => exportXml(instances, teamA, teamB);
+  const archived = archive.find((e) => e.id === matchId);
+
+  // A match goes to the archive once its XML has been exported; exporting again updates it
+  const handleDownloadXml = async () => {
+    const exported = await exportXml(instances, teamA, teamB);
+    if (!exported) return;
+    const match = { id: matchId, createdAt, instances, teamA, teamB, accumulatedMs: getElapsedMs() };
+    if (archiveMatch(match)) {
+      const entry = { title: archived?.title, teamA, teamB };
+      showToast({
+        color: "rgb(var(--accent))",
+        title: archived ? "Archive updated" : "Saved to archive",
+        detail: displayTitle(entry),
+      });
+    } else {
+      showToast({
+        color: "rgb(var(--live))",
+        title: "Could not save to archive",
+        detail: "Device storage is full. Delete old matches in the Archive tab.",
+      });
+    }
+  };
 
   // Tag buttons placed on the grid designed in the Tags page
   const buttons = resolveLayout(tagTypes, layout.cols);
@@ -423,7 +446,10 @@ const Match = () => {
               New match
             </button>
           </div>
-          <p className="text-xs text-ink-400 break-all">{buildFileName(teamA, teamB)}</p>
+          <p className="text-xs text-ink-400 break-all">
+            {buildFileName(teamA, teamB)}
+            {archived && <span className="text-ink-200"> · In archive. Exporting again updates it.</span>}
+          </p>
         </section>
       </div>
 

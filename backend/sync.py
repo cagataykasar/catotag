@@ -89,9 +89,12 @@ class MatchIn(BaseModel):
 
 class MatchSummary(BaseModel):
     match_id: str
+    title: str
     team_a: str
     team_b: str
     tag_count: int
+    # Set once the match's XML was exported; the client then lists it in its archive
+    archived: bool
     created_at: datetime
     updated_at: datetime
 
@@ -104,9 +107,11 @@ def summarize(match: Match) -> dict:
     instances = data.get("instances")
     return {
         "match_id": match.match_id,
+        "title": str(data.get("title") or "")[:100],
         "team_a": str(data.get("teamA") or "")[:100],
         "team_b": str(data.get("teamB") or "")[:100],
         "tag_count": len(instances) if isinstance(instances, list) else 0,
+        "archived": bool(data.get("archivedAt")),
         "created_at": as_utc(match.created_at),
         "updated_at": as_utc(match.updated_at),
     }
