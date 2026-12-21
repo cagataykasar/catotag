@@ -509,7 +509,7 @@ const Match = () => {
                     boxShadow: `inset 0 0 0 1px rgb(${color === "#ffffff" ? "255 255 255" : "0 0 0"} / .14)`,
                   }}
                 >
-                  <span className={`w-full font-display font-bold uppercase leading-none break-words line-clamp-2 ${big ? "text-[28px] sm:text-4xl" : hasLongWord(t.name) ? "text-[15px] sm:text-[18px]" : "text-lg"}`}>
+                  <span className={`w-full font-display font-bold uppercase leading-none break-words line-clamp-2 ${big ? "text-[28px] sm:text-4xl" : layout.cols >= 4 && hasLongWord(t.name) ? "text-[15px] sm:text-[18px]" : "text-lg"}`}>
                     {t.name}
                   </span>
                   <span className="self-end text-[10px] sm:text-xs font-semibold tabular-nums leading-tight text-right">
