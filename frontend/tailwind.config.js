@@ -20,8 +20,17 @@ module.exports = {
           400: themeColor("ink-400"),
           200: themeColor("ink-200"),
         },
+        fg: themeColor("fg"),
         accent: themeColor("accent"),
+        "accent-text": themeColor("accent-text"),
+        "on-accent": themeColor("on-accent"),
         live: themeColor("live"),
+        paused: themeColor("paused"),
+      },
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', "system-ui", "-apple-system", '"Segoe UI"', "sans-serif"],
+        // Scoreboard / broadcast voice: clock, tag keys, section heads
+        display: ['"Barlow Condensed"', '"Arial Narrow"', "sans-serif"],
       },
       keyframes: {
         flash: {

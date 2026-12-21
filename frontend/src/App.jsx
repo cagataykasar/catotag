@@ -5,7 +5,7 @@ import Tags from "./pages/Tags";
 import Account from "./pages/Account";
 import { Logo } from "./components/ui";
 import SwBanner from "./components/SwBanner";
-import { StopwatchIcon, TagIcon, UserIcon } from "./components/Icons";
+import { GridIcon, StopwatchIcon, UserIcon } from "./components/Icons";
 import { AUTH_KEY } from "./lib/api";
 import useCloudSync from "./lib/sync";
 import useStoredState from "./lib/useStoredState";
@@ -14,7 +14,7 @@ import "./index.css";
 
 const PAGES = [
   { label: "Match", Icon: StopwatchIcon },
-  { label: "Tags", Icon: TagIcon },
+  { label: "Tags", Icon: GridIcon },
   { label: "Account", Icon: UserIcon },
 ];
 
@@ -39,20 +39,22 @@ function App() {
   return (
     <div className="min-h-full flex flex-col">
       {/* Desktop: top bar */}
-      <header className="hidden md:flex sticky top-0 z-30 h-14 items-center justify-between px-6 bg-ink-900/95 backdrop-blur border-b border-ink-700">
-        <Logo className="text-xl" />
-        <nav className="flex gap-1">
-          {PAGES.map(({ label }, i) => (
+      <header className="hidden md:flex sticky top-0 z-30 h-14 items-stretch justify-between px-6 bg-ink-950 border-b border-ink-700">
+        <div className="flex items-center"><Logo className="text-2xl" /></div>
+        <nav className="flex">
+          {PAGES.map(({ label, Icon }, i) => (
             <button
               key={label}
               onClick={() => setActive(i)}
               aria-current={active === i ? "page" : undefined}
-              className={`relative px-4 py-2 rounded-lg text-sm font-semibold transition ${
-                active === i ? "bg-ink-700 text-white" : "text-ink-400 hover:text-white"
+              className={`relative flex items-center gap-2 px-5 font-display font-semibold text-[15px] uppercase tracking-[0.12em] transition ${
+                active === i ? "text-fg" : "text-ink-400 hover:text-fg"
               }`}
             >
+              <Icon className="w-[18px] h-[18px]" />
               {label}
-              {label === "Account" && <Dot className="absolute top-1.5 right-1.5" />}
+              {active === i && <span className="absolute inset-x-3 bottom-0 h-[3px] bg-accent" aria-hidden="true" />}
+              {label === "Account" && <Dot className="absolute top-3 right-2" />}
             </button>
           ))}
         </nav>
@@ -70,7 +72,7 @@ function App() {
 
       {/* Mobile: thumb-reachable bottom tab bar */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-3 bg-ink-900/95 backdrop-blur border-t border-ink-700"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-3 bg-ink-950 border-t border-ink-700"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         {PAGES.map(({ label, Icon }, i) => (
@@ -78,10 +80,11 @@ function App() {
             key={label}
             onClick={() => setActive(i)}
             aria-current={active === i ? "page" : undefined}
-            className={`relative flex flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-semibold ${
-              active === i ? "text-accent" : "text-ink-400"
+            className={`relative flex flex-col items-center gap-1 pt-3 pb-2 font-display font-semibold text-[13px] uppercase tracking-[0.12em] ${
+              active === i ? "text-fg" : "text-ink-400"
             }`}
           >
+            {active === i && <span className="absolute top-0 inset-x-[30%] h-[3px] bg-accent" aria-hidden="true" />}
             <Icon className="w-6 h-6" />
             {label}
             {label === "Account" && <Dot className="absolute top-2 left-1/2 ml-2.5" />}

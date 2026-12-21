@@ -28,7 +28,7 @@ const GroupSelect = ({ value, onChange }) => (
   <select
     value={value}
     onChange={(e) => onChange(Number(e.target.value))}
-    className="h-7 rounded-md bg-ink-950 text-white text-sm px-1 focus:outline-none focus:ring-2 focus:ring-accent/40"
+    className="h-7 rounded-md bg-ink-950 text-fg text-sm px-1 focus:outline-none focus:ring-2 focus:ring-accent/40"
   >
     {Array.from({ length: GROUP_COUNT }, (_, i) => i + 1).map((n) => (
       <option key={n} value={n}>{n}</option>
@@ -125,7 +125,7 @@ const Tags = () => {
               onClick={() => setColor(c)}
               aria-label={`Color ${c}`}
               className={`w-8 h-8 rounded-full transition ${
-                color === c ? "ring-2 ring-offset-2 ring-offset-ink-900 ring-white scale-110" : ""
+                color === c ? "ring-2 ring-offset-2 ring-offset-ink-900 ring-fg scale-110" : ""
               }`}
               style={{ backgroundColor: c }}
             />
@@ -135,7 +135,7 @@ const Tags = () => {
             value={color}
             onChange={(e) => setColor(e.target.value)}
             title="Custom color"
-            className={`w-8 h-8 ${SWATCHES.includes(color) ? "" : "ring-2 ring-offset-2 ring-offset-ink-900 ring-white rounded-[10px]"}`}
+            className={`w-8 h-8 ${SWATCHES.includes(color) ? "" : "ring-2 ring-offset-2 ring-offset-ink-900 ring-fg rounded-[10px]"}`}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@ const Tags = () => {
           <button
             onClick={addTag}
             disabled={!newTag.trim()}
-            className="ml-auto h-11 px-6 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 transition"
+            className="ml-auto h-11 px-6 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 disabled:opacity-40 transition"
           >
             Add
           </button>
@@ -285,7 +285,7 @@ const Tags = () => {
                   </div>
                   <button
                     onClick={() => applyPreset(p)}
-                    className="h-9 px-4 rounded-lg bg-accent text-ink-950 text-sm font-bold hover:brightness-110"
+                    className="h-9 px-4 rounded-lg bg-accent text-on-accent text-sm font-bold hover:brightness-110"
                   >
                     Use
                   </button>

@@ -367,7 +367,7 @@ const Match = () => {
                 className={`h-12 w-28 sm:w-36 flex items-center justify-center gap-2 rounded-xl font-bold transition touch-manipulation ${
                   pauseUntil
                     ? "border-2 border-amber-400 text-amber-300 text-sm sm:text-base"
-                    : "bg-amber-400 text-ink-950 hover:bg-amber-300"
+                    : "bg-amber-400 text-on-accent hover:bg-amber-300"
                 }`}
               >
                 {!pauseUntil && <PauseIcon className="w-5 h-5" />}
@@ -376,7 +376,7 @@ const Match = () => {
             ) : (
               <button
                 onClick={startTimer}
-                className="h-12 px-3 sm:px-5 flex items-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 transition"
+                className="h-12 px-3 sm:px-5 flex items-center gap-2 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 transition"
               >
                 <PlayIcon className={`w-5 h-5 ${isPaused ? "hidden sm:block" : ""}`} />
                 {isPaused ? "Resume" : "Start"}
@@ -409,7 +409,7 @@ const Match = () => {
                 Set
               </button>
             </form>
-            <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded-lg text-sm font-semibold text-accent hover:bg-ink-800">
+            <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded-lg text-sm font-semibold text-accent-text hover:bg-ink-800">
               Done
             </button>
           </div>
@@ -428,7 +428,7 @@ const Match = () => {
                     startTimer();
                     recordTag(pendingTag);
                   }}
-                  className="flex-auto h-12 px-3 rounded-xl bg-accent text-ink-950 hover:brightness-110"
+                  className="flex-auto h-12 px-3 rounded-xl bg-accent text-on-accent hover:brightness-110"
                 >
                   {isPaused ? "Resume & tag" : "Start & tag"}
                 </button>
@@ -525,7 +525,7 @@ const Match = () => {
               Tagged moments <span className="text-ink-400 font-semibold tabular-nums">{instances.length}</span>
             </h2>
             {instances.length > LOG_PREVIEW && (
-              <button onClick={() => setShowAllLog((v) => !v)} className="text-sm font-semibold text-accent">
+              <button onClick={() => setShowAllLog((v) => !v)} className="text-sm font-semibold text-accent-text">
                 {showAllLog ? "Show less" : `Show all ${instances.length}`}
               </button>
             )}
@@ -554,7 +554,7 @@ const Match = () => {
                             title={`${inst.code} ${timeRange(inst)}`}
                           />
                         ))}
-                      <div className="absolute inset-y-0 w-0.5 bg-white/80" style={{ left: pct(nowSec) }} />
+                      <div className="absolute inset-y-0 w-0.5 bg-fg/80" style={{ left: pct(nowSec) }} />
                     </div>
                   </div>
                 ))}
@@ -598,7 +598,7 @@ const Match = () => {
                   <button
                     key={label}
                     onClick={() => updateOffset(offsetText, sign)}
-                    className={`h-8 px-3 rounded-md text-sm font-semibold ${offsetSign === sign ? "bg-ink-600 text-white" : "text-ink-400"}`}
+                    className={`h-8 px-3 rounded-md text-sm font-semibold ${offsetSign === sign ? "bg-ink-600 text-fg" : "text-ink-400"}`}
                   >
                     {label}
                   </button>
@@ -629,7 +629,7 @@ const Match = () => {
             <button
               onClick={handleDownloadXml}
               disabled={aligned.length === 0}
-              className="w-full sm:flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition"
+              className="w-full sm:flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition"
             >
               <DownloadIcon className="w-5 h-5" />
               Download XML ({aligned.length} tags)
@@ -663,7 +663,7 @@ const Match = () => {
                   toast.undo();
                   setToast(null);
                 }}
-                className="h-10 px-3 rounded-lg font-bold text-accent hover:bg-ink-700"
+                className="h-10 px-3 rounded-lg font-bold text-accent-text hover:bg-ink-700"
               >
                 Undo
               </button>

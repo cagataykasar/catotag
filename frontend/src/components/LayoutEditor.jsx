@@ -8,11 +8,11 @@ const GAP = 8;
 const Stepper = ({ label, value, onDec, onInc, canDec, canInc }) => (
   <div className="flex items-center gap-1 h-9 pl-2.5 pr-1 rounded-lg bg-ink-800 border border-ink-700 text-xs font-medium text-ink-400">
     {label}
-    <button onClick={onDec} disabled={!canDec} aria-label={`Decrease ${label}`} className="w-7 h-7 rounded-md text-white text-base hover:bg-ink-700 disabled:opacity-30">
+    <button onClick={onDec} disabled={!canDec} aria-label={`Decrease ${label}`} className="w-7 h-7 rounded-md text-fg text-base hover:bg-ink-700 disabled:opacity-30">
       −
     </button>
-    <span className="w-5 text-center text-sm text-white tabular-nums">{value}</span>
-    <button onClick={onInc} disabled={!canInc} aria-label={`Increase ${label}`} className="w-7 h-7 rounded-md text-white text-base hover:bg-ink-700 disabled:opacity-30">
+    <span className="w-5 text-center text-sm text-fg tabular-nums">{value}</span>
+    <button onClick={onInc} disabled={!canInc} aria-label={`Increase ${label}`} className="w-7 h-7 rounded-md text-fg text-base hover:bg-ink-700 disabled:opacity-30">
       +
     </button>
   </div>
@@ -159,7 +159,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
               onPointerDown={(e) => startDrag(e, item, "move")}
               {...dragHandlers}
               className={`relative rounded-xl flex items-center justify-center text-center px-1 cursor-grab active:cursor-grabbing transition-opacity ${
-                isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-ink-900" : ""
+                isSelected ? "ring-2 ring-fg ring-offset-2 ring-offset-ink-900" : ""
               } ${isDragged ? "opacity-40" : ""}`}
               style={{ ...gridArea(item), backgroundColor: tag.color, color: getTextColor(tag.color), touchAction: "none" }}
             >

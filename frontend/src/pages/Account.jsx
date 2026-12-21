@@ -30,14 +30,14 @@ const formatDate = (iso) => {
 };
 
 const primaryButton =
-  "h-11 px-5 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 transition";
+  "h-11 px-5 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 disabled:opacity-40 transition";
 const secondaryButton =
   "h-10 px-4 rounded-xl border border-ink-600 text-ink-200 font-semibold hover:bg-ink-800 disabled:opacity-40 transition";
 
 const Contact = () => (
   <p className="text-sm text-ink-400 text-center">
     Questions or ideas?{" "}
-    <a href="mailto:cagataykasar@gmail.com" className="inline-flex items-center gap-1 text-accent font-semibold">
+    <a href="mailto:cagataykasar@gmail.com" className="inline-flex items-center gap-1 text-accent-text font-semibold">
       <MailIcon className="w-4 h-4" />
       cagataykasar@gmail.com
     </a>
@@ -84,7 +84,7 @@ const AuthForms = () => {
               setError("");
             }}
             className={`h-9 rounded-lg text-sm font-semibold transition ${
-              mode === value ? "bg-ink-600 text-white" : "text-ink-400 hover:text-white"
+              mode === value ? "bg-ink-600 text-fg" : "text-ink-400 hover:text-fg"
             }`}
           >
             {label}
@@ -195,7 +195,7 @@ const SavedMatches = ({ stamp }) => {
                   <div className="font-bold truncate">
                     {m.team_a || m.team_b ? `${m.team_a || "Home"} vs ${m.team_b || "Away"}` : "Untitled match"}
                     {isCurrent && (
-                      <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[11px] font-bold">
+                      <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-accent/15 text-accent-text text-[11px] font-bold">
                         CURRENT
                       </span>
                     )}
@@ -208,7 +208,7 @@ const SavedMatches = ({ stamp }) => {
                   onClick={() => download(m)}
                   disabled={busyId === m.match_id}
                   aria-label="Download XML"
-                  className="w-10 h-10 grid place-items-center rounded-lg text-accent hover:bg-ink-800 disabled:opacity-40"
+                  className="w-10 h-10 grid place-items-center rounded-lg text-accent-text hover:bg-ink-800 disabled:opacity-40"
                 >
                   <DownloadIcon className="w-5 h-5" />
                 </button>
@@ -275,7 +275,7 @@ const DeleteAccount = () => {
           />
           {error && <p className="text-sm text-red-300">{error}</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="h-11 px-5 rounded-xl bg-red-500 text-white font-bold hover:bg-red-600 disabled:opacity-40">
+            <button type="submit" disabled={busy} className="h-11 px-5 rounded-xl bg-red-500 text-fg font-bold hover:bg-red-600 disabled:opacity-40">
               Delete my account
             </button>
             <button type="button" onClick={() => setOpen(false)} className={secondaryButton}>

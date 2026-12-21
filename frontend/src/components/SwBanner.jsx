@@ -56,13 +56,13 @@ export default function SwBanner() {
       aria-live="polite"
     >
       {state.waiting ? (
-        <div className="pointer-events-auto animate-toast-in flex items-center gap-2.5 rounded-xl bg-ink-800 border border-accent/40 shadow-2xl shadow-black/60 pl-3.5 pr-1.5 py-2 text-sm text-white">
+        <div className="pointer-events-auto animate-toast-in flex items-center gap-2.5 rounded-xl bg-ink-800 border border-accent/40 shadow-2xl shadow-black/60 pl-3.5 pr-1.5 py-2 text-sm text-fg">
           <span className="font-medium">Update available</span>
           <span className="text-ink-400" aria-hidden="true">—</span>
           <button
             type="button"
             onClick={() => applyUpdate(state.waiting)}
-            className="h-7 px-2.5 rounded-lg bg-accent text-ink-950 font-bold text-xs hover:brightness-110 transition"
+            className="h-7 px-2.5 rounded-lg bg-accent text-on-accent font-bold text-xs hover:brightness-110 transition"
           >
             Reload
           </button>
@@ -70,7 +70,7 @@ export default function SwBanner() {
             type="button"
             onClick={dismissUpdate}
             aria-label="Dismiss update notification"
-            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-white hover:bg-ink-700 transition"
+            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-fg hover:bg-ink-700 transition"
           >
             <XIcon className="w-4 h-4" />
           </button>
@@ -83,7 +83,7 @@ export default function SwBanner() {
             type="button"
             onClick={dismissReady}
             aria-label="Dismiss offline notification"
-            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-white hover:bg-ink-700 transition"
+            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-fg hover:bg-ink-700 transition"
           >
             <XIcon className="w-4 h-4" />
           </button>
