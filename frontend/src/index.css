@@ -13,7 +13,7 @@
   --ink-900: 20 26 32;
   --ink-800: 30 38 47;
   --ink-700: 44 54 65;
-  --ink-600: 62 74 87;
+  --ink-600: 96 111 127;
   --ink-400: 154 168 182;
   --ink-200: 216 225 235;
   --fg: 247 249 251;
@@ -32,7 +32,7 @@
   --ink-900: 14 29 21;
   --ink-800: 21 41 30;
   --ink-700: 31 58 43;
-  --ink-600: 46 82 64;
+  --ink-600: 82 120 99;
   --ink-400: 147 181 162;
   --ink-200: 211 230 218;
   --fg: 243 250 245;
@@ -51,7 +51,7 @@
   --ink-900: 28 15 48;
   --ink-800: 40 22 67;
   --ink-700: 58 33 92;
-  --ink-600: 82 46 125;
+  --ink-600: 122 86 166;
   --ink-400: 187 163 216;
   --ink-200: 230 216 245;
   --fg: 255 245 251;
@@ -63,7 +63,7 @@
   /* Sunset glow over a purple night sky */
   --page-bg: radial-gradient(120% 55% at 50% 0%, rgb(255 122 61 / 0.28), rgb(255 61 154 / 0.12) 45%, transparent 75%),
     linear-gradient(180deg, rgb(30 12 58), rgb(var(--ink-950)) 65%);
-  --glow: 0 0 10px rgb(var(--accent) / 0.55), 0 0 26px rgb(var(--accent) / 0.3);
+  --glow: 0 0 6px rgb(var(--accent) / 0.35);
   color-scheme: dark;
 }
 
@@ -72,7 +72,7 @@
   --ink-900: 255 255 255;
   --ink-800: 233 230 222;
   --ink-700: 211 207 196;
-  --ink-600: 168 163 151;
+  --ink-600: 138 133 121;
   --ink-400: 94 90 82;
   --ink-200: 46 44 40;
   --fg: 17 17 17;
@@ -94,7 +94,16 @@ body {
   color: rgb(var(--fg));
   font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
+  caret-color: rgb(var(--accent-text));
   -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background-color: rgb(var(--accent) / 0.35);
+  color: rgb(var(--fg));
+}
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--accent-text));
+  outline-offset: 2px;
 }
 /* Fixed layer instead of background-attachment: fixed, which iOS Safari ignores */
 body::before {

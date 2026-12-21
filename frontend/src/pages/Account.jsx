@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, clearAuth, login, register } from "../lib/api";
 import { MATCH_KEY } from "../lib/sync";
 import { readStored } from "../lib/useStoredState";
@@ -32,12 +32,20 @@ const formatDate = (iso) => {
 const Contact = () => (
   <p className="pt-4 border-t border-ink-700 text-sm text-ink-400 text-center">
     Questions or ideas?{" "}
-    <a href="mailto:cagataykasar@gmail.com" className="inline-flex items-center gap-1 text-accent-text font-semibold hover:underline">
+    <a
+      href="mailto:cagataykasar@gmail.com"
+      className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded text-accent-text font-semibold hover:underline"
+    >
       <MailIcon className="w-4 h-4" />
       cagataykasar@gmail.com
     </a>
   </p>
 );
+
+const AUTH_TABS = [
+  ["signin", "Sign in"],
+  ["register", "Create account"],
+];
 
 const AuthForms = () => {
   const [mode, setMode] = useState("signin");
@@ -46,6 +54,21 @@ const AuthForms = () => {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const tabRefs = useRef([]);
+
+  const switchMode = (nextMode, focusIdx) => {
+    setMode(nextMode);
+    setError("");
+    if (focusIdx !== undefined) tabRefs.current[focusIdx]?.focus();
+  };
+
+  const onTabKeyDown = (e, idx) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const nextIdx = (idx + 1) % AUTH_TABS.length;
+      switchMode(AUTH_TABS[nextIdx][0], nextIdx);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -67,37 +90,45 @@ const AuthForms = () => {
       title="Back up your data"
       description="Sign in to save your tags, layout, presets and matches to your account and restore them on any device. The app keeps working offline either way."
     >
-      <div role="tablist" className="grid grid-cols-2 border-b border-ink-700">
-        {[
-          ["signin", "Sign in"],
-          ["register", "Create account"],
-        ].map(([value, label]) => {
+      <div role="tablist" aria-label="Account access" className="grid grid-cols-2 border-b border-ink-700">
+        {AUTH_TABS.map(([value, label], idx) => {
           const active = mode === value;
           return (
             <button
               key={value}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
+              id={`auth-tab-${value}`}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => {
-                setMode(value);
-                setError("");
-              }}
+              aria-controls="auth-tabpanel"
+              tabIndex={active ? 0 : -1}
+              onClick={() => switchMode(value)}
+              onKeyDown={(e) => onTabKeyDown(e, idx)}
               className={`relative h-11 font-display font-semibold text-base uppercase tracking-[0.1em] transition ${
                 active ? "text-fg" : "text-ink-400 hover:text-fg"
               }`}
             >
               {label}
-              {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" aria-hidden="true" />}
+              {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent-text" aria-hidden="true" />}
             </button>
           );
         })}
       </div>
-      <form onSubmit={submit} className="space-y-3">
+      <form
+        id="auth-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`auth-tab-${mode}`}
+        onSubmit={submit}
+        className="space-y-3"
+      >
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="Username"
+          aria-label="Username"
           autoComplete="username"
           autoCapitalize="none"
           required
@@ -109,6 +140,7 @@ const AuthForms = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email"
+            aria-label="Email"
             autoComplete="email"
             required
             className={inputClass}
@@ -119,13 +151,18 @@ const AuthForms = () => {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={mode === "register" ? "Password (at least 8 characters)" : "Password"}
+          aria-label="Password"
           autoComplete={mode === "register" ? "new-password" : "current-password"}
           minLength={mode === "register" ? 8 : undefined}
           maxLength={72}
           required
           className={inputClass}
         />
-        {error && <p className="text-sm text-live">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-live">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={busy} className={`${buttonClass.primary} w-full`}>
           {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
         </button>
@@ -209,7 +246,7 @@ const SavedMatches = ({ stamp }) => {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-400 tabular-nums mt-0.5">
                     {isCurrent && (
-                      <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.1em] leading-none">
+                      <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent-text text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.1em] leading-none">
                         CURRENT
                       </span>
                     )}
@@ -289,11 +326,16 @@ const DeleteAccount = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Confirm with your password"
+            aria-label="Confirm with your password"
             autoComplete="current-password"
             required
             className={inputClass}
           />
-          {error && <p className="text-sm text-live">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-live">
+              {error}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
@@ -324,8 +366,8 @@ const Account = ({ auth, sync }) => {
     return (
       <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
         <PageTitle>Account</PageTitle>
-        <AuthForms />
         <ThemePicker />
+        <AuthForms />
         <Contact />
       </div>
     );

@@ -11,7 +11,8 @@ export const readStored = (key, fallback) => {
   }
 };
 
-// Write (or remove, for undefined) a value and notify every useStoredState / listener of `key`
+// Write (or remove, for undefined) a value and notify every useStoredState / listener of `key`.
+// Returns false when storage refuses the write (e.g. quota exceeded or private mode).
 export const writeStored = (key, value) => {
   try {
     if (value === undefined) {
@@ -19,8 +20,11 @@ export const writeStored = (key, value) => {
     } else {
       localStorage.setItem(key, JSON.stringify(value));
     }
-  } catch {}
+  } catch {
+    return false;
+  }
   window.dispatchEvent(new CustomEvent(STORAGE_EVENT, { detail: key }));
+  return true;
 };
 
 // localStorage-backed state, kept in sync live between components (and other browser tabs).
@@ -48,9 +52,10 @@ export default function useStoredState(key, fallback, normalize = (v) => v) {
   const update = useCallback(
     (next) => {
       const resolved = typeof next === "function" ? next(valueRef.current) : next;
+      if (!writeStored(key, resolved)) return false;
       valueRef.current = resolved;
       setValue(resolved);
-      writeStored(key, resolved);
+      return true;
     },
     [key]
   );

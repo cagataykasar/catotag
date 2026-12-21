@@ -5,7 +5,7 @@ import React from "react";
 
 export const inputClass =
   "w-full h-11 px-3 rounded bg-ink-900 border border-ink-600 text-fg placeholder-ink-400 " +
-  "focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent";
+  "focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text";
 
 // Uppercase section head, like a broadcast lower third
 export const sectionTitleClass = "font-display font-semibold text-[13px] uppercase tracking-[0.14em] text-ink-400";
@@ -44,15 +44,15 @@ export const buttonClass = {
 
 // Compact labelled control used for group / before / after settings
 export const MiniField = ({ label, children }) => (
-  <label className="flex items-center gap-1.5 h-9 pl-2.5 pr-1 rounded border border-ink-700 text-xs font-medium text-ink-400">
+  <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400">
     {label}
     {children}
   </label>
 );
 
 export const miniInputClass =
-  "w-10 h-7 rounded-sm bg-ink-800 text-fg text-sm text-center tabular-nums placeholder-ink-400 " +
-  "focus:outline-none focus:ring-1 focus:ring-accent";
+  "w-12 h-9 rounded-sm bg-ink-800 text-fg text-sm text-center tabular-nums placeholder-ink-400 " +
+  "focus:outline-none focus:ring-1 focus:ring-accent-text";
 
 export const Logo = ({ className = "" }) => (
   <span className={`font-display font-bold uppercase tracking-[0.04em] ${className}`}>

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { MAX_COLS, MAX_ROW_SPAN, MIN_COLS, clearPositions, fits, gridArea, resolveLayout, rowCount } from "../lib/layout";
-import { DEFAULT_WINDOW, clipWindow, getTextColor, hasLongWord } from "../lib/tags";
+import { DEFAULT_WINDOW, getTextColor, hasLongWord, markerEdge, tagWindowLabel } from "../lib/tags";
 
 const ROW_HEIGHT = 74;
 const GAP = 6;
@@ -38,12 +38,13 @@ const Stepper = ({ label, value, onDec, onInc, canDec, canInc }) => (
   </div>
 );
 
-// Drag a button to move it, drag its corner to resize, tap it to select and use the steppers.
+// Drag a button to move it, drag its corner to resize, or select it with tap/keyboard and use arrows/steppers.
 const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAULT_WINDOW }) => {
   const gridRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [announcement, setAnnouncement] = useState("");
 
   const items = resolveLayout(tags, cols);
   const selectedItem = items.find((i) => i.tag.name === selected);
@@ -53,10 +54,11 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
   const rows = Math.max(extent, 1) + 1; // one spare row to drag into
 
   // Persist the resolved rectangle of every tag, with `name` moved to `rect`
-  const commit = (name, rect) => {
+  const commit = (name, rect, note) => {
     const pos = Object.fromEntries(items.map(({ tag, x, y, w, h }) => [tag.name, { x, y, w, h }]));
     pos[name] = rect;
     onChangeTags(tags.map((t) => ({ ...t, ...pos[t.name] })));
+    if (note) setAnnouncement(note);
   };
 
   const cellAt = (e) => {
@@ -115,7 +117,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
     if (!d.moved) {
       setSelected((s) => (s === d.name ? null : d.name));
     } else if (d.valid) {
-      commit(d.name, d.rect);
+      commit(d.name, d.rect, `${d.name} moved to column ${d.rect.x + 1}, row ${d.rect.y + 1}`);
       setSelected(d.name);
     }
   };
@@ -125,9 +127,55 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
     setDrag(null);
   };
 
+  const moveByKeyboard = (item, dx, dy) => {
+    const rect = {
+      x: Math.max(0, Math.min(cols - item.w, item.x + dx)),
+      y: Math.max(0, item.y + dy),
+      w: item.w,
+      h: item.h,
+    };
+    if (rect.x === item.x && rect.y === item.y) return;
+    if (fits(rect, others(item.tag.name), cols)) {
+      commit(item.tag.name, rect, `${item.tag.name} moved to column ${rect.x + 1}, row ${rect.y + 1}`);
+    } else {
+      setAnnouncement(`${item.tag.name} cannot move there: space occupied`);
+    }
+  };
+
+  const handleTileKeyDown = (e, item) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setSelected((s) => {
+        const next = s === item.tag.name ? null : item.tag.name;
+        setAnnouncement(next ? `${item.tag.name} selected. Use arrow keys to move or Width/Height controls below.` : "Selection cleared");
+        return next;
+      });
+      return;
+    }
+    if (e.key === "Escape" && selected === item.tag.name) {
+      e.preventDefault();
+      setSelected(null);
+      setAnnouncement("Selection cleared");
+      return;
+    }
+    if (selected !== item.tag.name) return;
+    const moves = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    if (moves[e.key]) {
+      e.preventDefault();
+      moveByKeyboard(item, moves[e.key][0], moves[e.key][1]);
+    }
+  };
+
   const resizeSelected = (dw, dh) => {
     const rect = { x: selectedItem.x, y: selectedItem.y, w: selectedItem.w + dw, h: selectedItem.h + dh };
-    if (rect.h <= MAX_ROW_SPAN && fits(rect, others(selected), cols)) commit(selected, rect);
+    if (rect.h <= MAX_ROW_SPAN && fits(rect, others(selected), cols)) {
+      commit(selected, rect, `${selected} resized to ${rect.w} by ${rect.h}`);
+    }
   };
 
   const canResize = (dw, dh) => {
@@ -140,6 +188,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
     if (window.confirm("Reset the layout? All buttons go back to 1×1, placed in group order.")) {
       onChangeTags(clearPositions(tags));
       setSelected(null);
+      setAnnouncement("Layout reset to default order");
     }
   };
 
@@ -147,6 +196,9 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
 
   return (
     <div className="space-y-3">
+      <div className="sr-only" aria-live="polite">
+        {announcement}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Stepper
           label="Columns"
@@ -164,6 +216,11 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
           Auto arrange
         </button>
       </div>
+      {cols >= 5 && (
+        <p className="text-xs text-paused">
+          {cols} columns will make buttons narrow on phones. 2–4 columns are easiest to tap mid-match.
+        </p>
+      )}
 
       <div
         ref={gridRef}
@@ -193,54 +250,63 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
           const isLarge = item.w >= 2 && item.h >= 2;
           const isNarrow = cols >= 5 && item.w === 1;
           const textColor = getTextColor(tag.color);
-          const isLightKey = textColor !== "#ffffff";
-          const win = clipWindow(tag, defaults);
+          const windowLabel = tagWindowLabel(tag, defaults);
 
           return (
             <div
               key={tag.name}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isSelected}
+              aria-label={`${tag.name}${tag.continuous ? " (continuous)" : ""}, column ${item.x + 1}, row ${item.y + 1}, size ${item.w} by ${item.h}. Press Space to select, arrow keys to move.`}
+              onKeyDown={(e) => handleTileKeyDown(e, item)}
               onPointerDown={(e) => startDrag(e, item, "move")}
               {...dragHandlers}
               className={`relative rounded-md flex items-end justify-start p-2 cursor-grab active:cursor-grabbing motion-safe:transition-opacity ${
-                isSelected ? "outline outline-2 outline-offset-2 outline-fg z-[2]" : ""
+                isSelected ? "outline outline-2 outline-offset-2 outline-accent-text z-[2]" : ""
               } ${isDragged ? "opacity-40" : ""}`}
               style={{
                 ...gridArea(item),
                 backgroundColor: tag.color,
                 color: textColor,
-                boxShadow: isLightKey
-                  ? "inset 0 0 0 1px rgb(0 0 0 / 0.16)"
-                  : "inset 0 0 0 1px rgb(255 255 255 / 0.14)",
+                boxShadow: markerEdge(tag.color),
                 touchAction: "none",
               }}
             >
               {!isNarrow && (
-                <span className="absolute top-1.5 right-2 text-[11px] font-medium leading-none tabular-nums pointer-events-none">
-                  −{win.pre} +{win.post}
+                <span className="absolute top-1.5 right-2 inline-flex items-center gap-1 text-[11px] font-semibold leading-none tabular-nums pointer-events-none">
+                  {tag.continuous && (
+                    <span className="w-1.5 h-1.5 rounded-full border border-current shrink-0" aria-hidden="true" />
+                  )}
+                  {windowLabel}
                 </span>
               )}
               <span
-                className={`font-display font-bold uppercase tracking-[0.02em] text-left break-words line-clamp-2 pr-5 ${
+                className={`font-display font-bold uppercase tracking-[0.02em] text-left break-words line-clamp-2 pr-6 ${
                   isLarge
                     ? "text-[28px] leading-[0.95]"
-                    : isNarrow || hasLongWord(tag.name)
+                    : isNarrow
+                    ? "text-[13px] leading-[1.02]"
+                    : hasLongWord(tag.name)
                     ? "text-[15px] leading-[1.02]"
                     : "text-[18px] leading-[1.02]"
                 }`}
               >
                 {tag.name}
               </span>
-              <span
+              <button
+                type="button"
+                tabIndex={-1}
                 onPointerDown={(e) => startDrag(e, item, "resize")}
                 {...dragHandlers}
                 aria-label={`Resize ${tag.name}`}
-                className="absolute right-0 bottom-0 w-7 h-7 flex items-end justify-end p-1.5 cursor-se-resize"
+                className="absolute right-0 bottom-0 w-11 h-11 flex items-end justify-end p-2 cursor-se-resize bg-transparent border-0 text-current"
                 style={{ touchAction: "none" }}
               >
                 <svg viewBox="0 0 10 10" className="w-2.5 h-2.5" aria-hidden="true">
                   <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
                 </svg>
-              </span>
+              </button>
             </div>
           );
         })}
@@ -248,7 +314,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
         {drag?.moved && (
           <div
             className={`rounded-md border-2 pointer-events-none ${
-              drag.valid ? "border-accent bg-accent/15" : "border-live bg-live/15"
+              drag.valid ? "border-accent-text bg-accent/15" : "border-live bg-live/15"
             }`}
             style={{ ...gridArea(drag.rect), zIndex: 10 }}
           />
@@ -262,10 +328,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
               className="w-3.5 h-3.5 rounded-sm shrink-0"
               style={{
                 backgroundColor: selectedItem.tag.color,
-                boxShadow:
-                  getTextColor(selectedItem.tag.color) !== "#ffffff"
-                    ? "inset 0 0 0 1px rgb(0 0 0 / 0.2)"
-                    : "inset 0 0 0 1px rgb(255 255 255 / 0.16)",
+                boxShadow: markerEdge(selectedItem.tag.color),
               }}
             />
             <span className="font-display font-bold uppercase text-base tracking-[0.04em]">
@@ -291,7 +354,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
         </div>
       ) : (
         <p className="text-sm text-ink-400">
-          Drag to move · drag the corner to resize · tap a button to change its size.
+          Drag to move · drag the corner to resize · tap or press Space on a button to move with arrows or resize.
         </p>
       )}
     </div>

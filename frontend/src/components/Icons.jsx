@@ -107,3 +107,16 @@ export const PencilIcon = (props) => (
     <path d="M13.5 6.5l4 4" />
   </svg>
 );
+
+export const SunIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+  </svg>
+);
+
+export const MoonIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+  </svg>
+);

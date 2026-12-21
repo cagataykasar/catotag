@@ -34,22 +34,22 @@ module.exports = {
       },
       keyframes: {
         flash: {
-          "0%": { boxShadow: "inset 0 0 0 4px currentColor" },
-          "100%": { boxShadow: "inset 0 0 0 0 transparent" },
+          "0%": { boxShadow: "inset 0 0 0 5px currentColor", opacity: "0.95" },
+          "100%": { boxShadow: "inset 0 0 0 0 transparent", opacity: "0" },
         },
         "sheet-in": {
           "0%": { transform: "translateY(100%)" },
           "100%": { transform: "translateY(0)" },
         },
         "toast-in": {
-          "0%": { opacity: "0", transform: "translateY(8px)" },
+          "0%": { opacity: "0", transform: "translateY(4px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
       },
       animation: {
-        flash: "flash 0.18s ease-out",
-        "sheet-in": "sheet-in 0.2s ease-out",
-        "toast-in": "toast-in 0.15s ease-out",
+        flash: "flash 0.28s cubic-bezier(0.16, 1, 0.3, 1)",
+        "sheet-in": "sheet-in 0.22s cubic-bezier(0.16, 1, 0.3, 1)",
+        "toast-in": "toast-in 0.16s cubic-bezier(0.16, 1, 0.3, 1)",
       },
     },
   },

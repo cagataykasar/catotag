@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import useStoredState from "../lib/useStoredState";
+import useStoredState, { readStored, writeStored } from "../lib/useStoredState";
 import {
   ARCHIVE_KEY,
   MAX_TEAM_LENGTH,
@@ -13,7 +13,7 @@ import {
 } from "../lib/archive";
 import { MATCH_KEY } from "../lib/sync";
 import { formatTime } from "../lib/tags";
-import { exportXml } from "../lib/xml";
+import { alignToVideo, exportXml } from "../lib/xml";
 import { PageTitle, buttonClass, inputClass } from "../components/ui";
 import { ArchiveIcon, DownloadIcon, PencilIcon, SearchIcon, XIcon } from "../components/Icons";
 
@@ -27,7 +27,7 @@ const formatDate = (isoDate) => {
 const iconButton =
   "w-11 h-11 shrink-0 grid place-items-center rounded hover:bg-ink-800 disabled:opacity-30 disabled:hover:bg-transparent transition";
 
-const EditForm = ({ entry, onDone }) => {
+const EditForm = ({ entry, isCurrent, onDone }) => {
   const [title, setTitle] = useState(entry.title);
   const [teamA, setTeamA] = useState(entry.teamA);
   const [teamB, setTeamB] = useState(entry.teamB);
@@ -35,8 +35,20 @@ const EditForm = ({ entry, onDone }) => {
 
   const submit = (e) => {
     e.preventDefault();
-    if (updateEntry(entry.id, { title, teamA, teamB })) onDone();
-    else setError("Could not save: device storage is full.");
+    const nextTeamA = teamA.trim();
+    const nextTeamB = teamB.trim();
+    if (!updateEntry(entry.id, { title, teamA: nextTeamA, teamB: nextTeamB })) {
+      setError("Could not save: device storage is full.");
+      return;
+    }
+    // Keep the live match in sync so re-exporting never overwrites edits made here
+    if (isCurrent) {
+      const live = readStored(MATCH_KEY, null);
+      if (live && live.id === entry.id) {
+        writeStored(MATCH_KEY, { ...live, teamA: nextTeamA, teamB: nextTeamB });
+      }
+    }
+    onDone();
   };
 
   return (
@@ -85,8 +97,10 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
   const [busy, setBusy] = useState(false);
   const subtitle = entry.title ? teamsLabel(entry) : "";
   const tags = entry.instances.length;
+  const exportable = alignToVideo(entry.instances, entry.videoOffset).length;
+  const hasOffset = Number(entry.videoOffset) !== 0;
 
-  if (editing) return <EditForm entry={entry} onDone={() => onEdit(null)} />;
+  if (editing) return <EditForm entry={entry} isCurrent={isCurrent} onDone={() => onEdit(null)} />;
 
   const download = async () => {
     setBusy(true);
@@ -105,43 +119,51 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
   };
 
   return (
-    <div className="py-3 flex items-center gap-1.5">
-      <div className="flex-1 min-w-0 pr-2">
-        <div className="font-display font-bold text-xl uppercase tracking-[0.03em] text-fg truncate">{displayTitle(entry)}</div>
-        {subtitle && <div className="text-sm text-ink-200 truncate">{subtitle}</div>}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-400 tabular-nums mt-0.5">
+    <div className="py-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      <div className="flex-1 min-w-0">
+        <div className="font-display font-bold text-xl uppercase tracking-[0.03em] text-fg leading-snug line-clamp-2 break-words">
+          {displayTitle(entry)}
+        </div>
+        {subtitle && <div className="text-sm text-ink-200 break-words">{subtitle}</div>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-400 tabular-nums mt-1">
           {isCurrent && (
-            <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.1em] leading-none">
+            <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent-text text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.1em] leading-none">
               CURRENT
             </span>
           )}
           <span>
             {formatDate(entry.createdAt)} · {tags} {tags === 1 ? "tag" : "tags"}
+            {hasOffset && exportable !== tags ? ` (${exportable} exported)` : ""}
+            {hasOffset && ` · ${entry.videoOffset > 0 ? "+" : "−"}${formatTime(Math.abs(entry.videoOffset) * 1000)} offset`}
             {entry.accumulatedMs >= 1000 && ` · ${formatTime(entry.accumulatedMs)}`}
           </span>
         </div>
       </div>
-      <button onClick={() => onEdit(entry.id)} aria-label="Edit" title="Edit" className={`${iconButton} text-ink-200`}>
-        <PencilIcon className="w-4 h-4" />
-      </button>
-      <button
-        onClick={download}
-        disabled={busy || tags === 0}
-        aria-label="Download XML"
-        title="Download XML"
-        className={`${iconButton} text-accent-text`}
-      >
-        <DownloadIcon className="w-5 h-5" />
-      </button>
-      <button
-        onClick={remove}
-        disabled={isCurrent}
-        aria-label="Delete"
-        title={isCurrent ? "This is the match in progress" : "Delete"}
-        className={`${iconButton} -mr-1.5 text-ink-400 hover:text-live hover:bg-live/10`}
-      >
-        <XIcon className="w-4 h-4" />
-      </button>
+      <div className="flex items-center justify-end gap-1 -mx-1.5 sm:mx-0 shrink-0">
+        <button type="button" onClick={() => onEdit(entry.id)} aria-label="Edit" title="Edit" className={`${iconButton} text-ink-200`}>
+          <PencilIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={download}
+          disabled={busy || exportable === 0}
+          aria-label="Download XML"
+          title={exportable === 0 ? "No clips within the video offset" : "Download XML"}
+          className={`${iconButton} text-accent-text`}
+        >
+          <DownloadIcon className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={remove}
+          disabled={isCurrent}
+          aria-label="Delete"
+          title={isCurrent ? "This is the match in progress" : "Delete"}
+          className={`${iconButton} text-ink-400 hover:text-live hover:bg-live/10`}
+        >
+          <XIcon className="w-4 h-4" />
+        </button>
+      </div>
     </div>
   );
 };
