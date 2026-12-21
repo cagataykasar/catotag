@@ -1,25 +1,45 @@
 import React, { useRef, useState } from "react";
 import { MAX_COLS, MAX_ROW_SPAN, MIN_COLS, clearPositions, fits, gridArea, resolveLayout, rowCount } from "../lib/layout";
-import { getTextColor } from "../lib/tags";
+import { DEFAULT_WINDOW, clipWindow, getTextColor } from "../lib/tags";
 
-const ROW_HEIGHT = 56;
-const GAP = 8;
+const ROW_HEIGHT = 74;
+const GAP = 6;
+
+const DOT_GRID_STYLE = {
+  backgroundImage: "radial-gradient(rgb(var(--ink-600) / 0.45) 1px, transparent 1px)",
+  backgroundSize: "8px 8px",
+  backgroundPosition: "4px 4px",
+};
 
 const Stepper = ({ label, value, onDec, onInc, canDec, canInc }) => (
-  <div className="flex items-center gap-1 h-9 pl-2.5 pr-1 rounded-lg bg-ink-800 border border-ink-700 text-xs font-medium text-ink-400">
-    {label}
-    <button onClick={onDec} disabled={!canDec} aria-label={`Decrease ${label}`} className="w-7 h-7 rounded-md text-fg text-base hover:bg-ink-700 disabled:opacity-30">
+  <div className="inline-flex items-center gap-1.5">
+    <span className="font-display font-semibold text-xs uppercase tracking-[0.1em] text-ink-400 mr-0.5">
+      {label}
+    </span>
+    <button
+      type="button"
+      onClick={onDec}
+      disabled={!canDec}
+      aria-label={`Decrease ${label}`}
+      className="w-11 h-11 grid place-items-center rounded border border-ink-600 bg-ink-900 text-fg text-lg font-medium hover:bg-ink-800 active:bg-ink-700 disabled:opacity-30 transition"
+    >
       −
     </button>
-    <span className="w-5 text-center text-sm text-fg tabular-nums">{value}</span>
-    <button onClick={onInc} disabled={!canInc} aria-label={`Increase ${label}`} className="w-7 h-7 rounded-md text-fg text-base hover:bg-ink-700 disabled:opacity-30">
+    <span className="w-6 text-center text-sm font-semibold text-fg tabular-nums">{value}</span>
+    <button
+      type="button"
+      onClick={onInc}
+      disabled={!canInc}
+      aria-label={`Increase ${label}`}
+      className="w-11 h-11 grid place-items-center rounded border border-ink-600 bg-ink-900 text-fg text-lg font-medium hover:bg-ink-800 active:bg-ink-700 disabled:opacity-30 transition"
+    >
       +
     </button>
   </div>
 );
 
 // Drag a button to move it, drag its corner to resize, tap it to select and use the steppers.
-const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
+const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAULT_WINDOW }) => {
   const gridRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -52,7 +72,15 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const { cx, cy } = cellAt(e);
     const origin = { x: item.x, y: item.y, w: item.w, h: item.h };
-    dragRef.current = { name: item.tag.name, mode, origin, grab: { dx: cx - item.x, dy: cy - item.y }, rect: origin, moved: false, valid: true };
+    dragRef.current = {
+      name: item.tag.name,
+      mode,
+      origin,
+      grab: { dx: cx - item.x, dy: cy - item.y },
+      rect: origin,
+      moved: false,
+      valid: true,
+    };
     setDrag(dragRef.current);
   };
 
@@ -101,6 +129,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
     const rect = { x: selectedItem.x, y: selectedItem.y, w: selectedItem.w + dw, h: selectedItem.h + dh };
     if (rect.h <= MAX_ROW_SPAN && fits(rect, others(selected), cols)) commit(selected, rect);
   };
+
   const canResize = (dw, dh) => {
     if (!selectedItem) return false;
     const rect = { x: selectedItem.x, y: selectedItem.y, w: selectedItem.w + dw, h: selectedItem.h + dh };
@@ -127,7 +156,11 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
           canDec={cols > MIN_COLS}
           canInc={cols < MAX_COLS}
         />
-        <button onClick={handleAutoArrange} className="ml-auto h-9 px-3 rounded-lg text-sm font-semibold text-ink-200 hover:bg-ink-800">
+        <button
+          type="button"
+          onClick={handleAutoArrange}
+          className="ml-auto h-11 px-3.5 rounded border border-ink-600 text-sm font-semibold text-ink-200 hover:bg-ink-800 transition"
+        >
           Auto arrange
         </button>
       </div>
@@ -144,8 +177,12 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
         {Array.from({ length: rows * cols }, (_, i) => (
           <div
             key={`cell-${i}`}
-            className="rounded-lg border border-dashed border-ink-700"
-            style={{ gridColumn: (i % cols) + 1, gridRow: Math.floor(i / cols) + 1 }}
+            className="rounded-md border border-dashed border-ink-700"
+            style={{
+              ...DOT_GRID_STYLE,
+              gridColumn: (i % cols) + 1,
+              gridRow: Math.floor(i / cols) + 1,
+            }}
           />
         ))}
 
@@ -153,28 +190,55 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
           const { tag } = item;
           const isDragged = drag?.name === tag.name && drag.moved;
           const isSelected = selected === tag.name;
+          const isLarge = item.w >= 2 && item.h >= 2;
+          const isNarrow = cols >= 5 && item.w === 1;
+          const textColor = getTextColor(tag.color);
+          const isLightKey = textColor !== "#ffffff";
+          const win = clipWindow(tag, defaults);
+
           return (
             <div
               key={tag.name}
               onPointerDown={(e) => startDrag(e, item, "move")}
               {...dragHandlers}
-              className={`relative rounded-xl flex items-center justify-center text-center px-1 cursor-grab active:cursor-grabbing transition-opacity ${
-                isSelected ? "ring-2 ring-fg ring-offset-2 ring-offset-ink-900" : ""
+              className={`relative rounded-md flex items-end justify-start p-2 cursor-grab active:cursor-grabbing motion-safe:transition-opacity ${
+                isSelected ? "outline outline-2 outline-offset-2 outline-fg z-[2]" : ""
               } ${isDragged ? "opacity-40" : ""}`}
-              style={{ ...gridArea(item), backgroundColor: tag.color, color: getTextColor(tag.color), touchAction: "none" }}
+              style={{
+                ...gridArea(item),
+                backgroundColor: tag.color,
+                color: textColor,
+                boxShadow: isLightKey
+                  ? "inset 0 0 0 1px rgb(0 0 0 / 0.16)"
+                  : "inset 0 0 0 1px rgb(255 255 255 / 0.14)",
+                touchAction: "none",
+              }}
             >
-              <span className="text-[11px] sm:text-xs font-extrabold uppercase leading-tight break-words line-clamp-3">
+              {!isNarrow && (
+                <span className="absolute top-1.5 right-2 text-[11px] font-medium leading-none tabular-nums pointer-events-none">
+                  −{win.pre} +{win.post}
+                </span>
+              )}
+              <span
+                className={`font-display font-bold uppercase tracking-[0.02em] text-left break-words line-clamp-2 pr-5 ${
+                  isLarge
+                    ? "text-[28px] leading-[0.95]"
+                    : isNarrow
+                    ? "text-[15px] leading-[1.02]"
+                    : "text-[18px] leading-[1.02]"
+                }`}
+              >
                 {tag.name}
               </span>
               <span
                 onPointerDown={(e) => startDrag(e, item, "resize")}
                 {...dragHandlers}
                 aria-label={`Resize ${tag.name}`}
-                className="absolute right-0 bottom-0 w-7 h-7 flex items-end justify-end p-1 cursor-se-resize"
+                className="absolute right-0 bottom-0 w-7 h-7 flex items-end justify-end p-1.5 cursor-se-resize"
                 style={{ touchAction: "none" }}
               >
-                <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 opacity-70" aria-hidden="true">
-                  <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <svg viewBox="0 0 10 10" className="w-2.5 h-2.5" aria-hidden="true">
+                  <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
                 </svg>
               </span>
             </div>
@@ -183,16 +247,31 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
 
         {drag?.moved && (
           <div
-            className={`rounded-xl border-2 pointer-events-none ${drag.valid ? "border-accent bg-accent/15" : "border-red-400 bg-red-500/15"}`}
+            className={`rounded-md border-2 pointer-events-none ${
+              drag.valid ? "border-accent bg-accent/15" : "border-live bg-live/15"
+            }`}
             style={{ ...gridArea(drag.rect), zIndex: 10 }}
           />
         )}
       </div>
 
       {selectedItem ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-3 h-3 rounded-full" style={{ backgroundColor: selectedItem.tag.color }} />
-          <span className="font-bold uppercase text-sm mr-1">{selectedItem.tag.name}</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+          <div className="flex items-center gap-2 mr-1">
+            <span
+              className="w-3.5 h-3.5 rounded-sm shrink-0"
+              style={{
+                backgroundColor: selectedItem.tag.color,
+                boxShadow:
+                  getTextColor(selectedItem.tag.color) !== "#ffffff"
+                    ? "inset 0 0 0 1px rgb(0 0 0 / 0.2)"
+                    : "inset 0 0 0 1px rgb(255 255 255 / 0.16)",
+              }}
+            />
+            <span className="font-display font-bold uppercase text-base tracking-[0.04em]">
+              {selectedItem.tag.name}
+            </span>
+          </div>
           <Stepper
             label="Width"
             value={selectedItem.w}
@@ -211,7 +290,9 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols }) => {
           />
         </div>
       ) : (
-        <p className="text-sm text-ink-400">Drag to move · drag the corner to resize · tap a button to change its size.</p>
+        <p className="text-sm text-ink-400">
+          Drag to move · drag the corner to resize · tap a button to change its size.
+        </p>
       )}
     </div>
   );

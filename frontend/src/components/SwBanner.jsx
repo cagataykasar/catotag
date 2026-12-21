@@ -51,39 +51,42 @@ export default function SwBanner() {
 
   return (
     <div
-      className="toast-offset fixed inset-x-0 z-30 px-4 flex justify-center pointer-events-none"
+      className="fixed inset-x-0 z-30 bottom-[calc(68px+env(safe-area-inset-bottom))] md:bottom-0 bg-ink-900 border-t border-ink-700 motion-safe:animate-toast-in"
       role="status"
       aria-live="polite"
     >
       {state.waiting ? (
-        <div className="pointer-events-auto animate-toast-in flex items-center gap-2.5 rounded-xl bg-ink-800 border border-accent/40 shadow-2xl shadow-black/60 pl-3.5 pr-1.5 py-2 text-sm text-fg">
-          <span className="font-medium">Update available</span>
-          <span className="text-ink-400" aria-hidden="true">—</span>
-          <button
-            type="button"
-            onClick={() => applyUpdate(state.waiting)}
-            className="h-7 px-2.5 rounded-lg bg-accent text-on-accent font-bold text-xs hover:brightness-110 transition"
-          >
-            Reload
-          </button>
-          <button
-            type="button"
-            onClick={dismissUpdate}
-            aria-label="Dismiss update notification"
-            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-fg hover:bg-ink-700 transition"
-          >
-            <XIcon className="w-4 h-4" />
-          </button>
+        <div className="max-w-5xl mx-auto px-4 min-h-[44px] flex items-center justify-between gap-3 text-sm">
+          <span className="font-medium text-fg">Update available</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => applyUpdate(state.waiting)}
+              className="h-11 px-3 rounded font-display font-bold text-sm uppercase tracking-[0.08em] text-accent-text hover:bg-ink-800 transition"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={dismissUpdate}
+              aria-label="Dismiss update notification"
+              className="w-11 h-11 -mr-2 grid place-items-center rounded text-ink-400 hover:text-fg hover:bg-ink-800 transition"
+            >
+              <XIcon className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="pointer-events-auto animate-toast-in flex items-center gap-2 rounded-xl bg-ink-800 border border-ink-600 shadow-2xl shadow-black/60 pl-3.5 pr-1.5 py-2 text-sm text-ink-200">
-          <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
-          <span>Ready to work offline</span>
+        <div className="max-w-5xl mx-auto px-4 min-h-[44px] flex items-center justify-between gap-3 text-sm text-ink-200">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-accent-text shrink-0" aria-hidden="true" />
+            <span>Ready to work offline</span>
+          </div>
           <button
             type="button"
             onClick={dismissReady}
             aria-label="Dismiss offline notification"
-            className="w-7 h-7 grid place-items-center rounded-lg text-ink-400 hover:text-fg hover:bg-ink-700 transition"
+            className="w-11 h-11 -mr-2 grid place-items-center rounded text-ink-400 hover:text-fg hover:bg-ink-800 transition"
           >
             <XIcon className="w-4 h-4" />
           </button>
