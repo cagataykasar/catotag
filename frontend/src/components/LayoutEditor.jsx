@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { MAX_COLS, MAX_ROW_SPAN, MIN_COLS, clearPositions, fits, gridArea, resolveLayout, rowCount } from "../lib/layout";
-import { DEFAULT_WINDOW, clipWindow, getTextColor } from "../lib/tags";
+import { DEFAULT_WINDOW, clipWindow, getTextColor, hasLongWord } from "../lib/tags";
 
 const ROW_HEIGHT = 74;
 const GAP = 6;
@@ -223,7 +223,7 @@ const LayoutEditor = ({ tags, cols, onChangeTags, onChangeCols, defaults = DEFAU
                 className={`font-display font-bold uppercase tracking-[0.02em] text-left break-words line-clamp-2 pr-5 ${
                   isLarge
                     ? "text-[28px] leading-[0.95]"
-                    : isNarrow
+                    : isNarrow || hasLongWord(tag.name)
                     ? "text-[15px] leading-[1.02]"
                     : "text-[18px] leading-[1.02]"
                 }`}

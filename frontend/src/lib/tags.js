@@ -54,3 +54,6 @@ export const getTextColor = (bg) => {
     return "#ffffff";
   }
 };
+
+// Long single words (e.g. "TRANSITION") need a smaller size on 1×1 keys so they never break mid-word
+export const hasLongWord = (name, max = 8) => (name || "").split(/\s+/).some((w) => w.length > max);
