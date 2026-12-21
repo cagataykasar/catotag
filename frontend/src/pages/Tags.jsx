@@ -96,7 +96,7 @@ const Tags = () => {
       setError(`“${name}” already exists.`);
       return;
     }
-    if (!setTags([...tags, { name, color, group, pre, post: continuous ? null : post, continuous }])) {
+    if (!setTags([...tags, { name, color, group, pre, post, continuous }])) {
       setError("Could not save tag: device storage is full or unavailable.");
       return;
     }
@@ -173,7 +173,7 @@ const Tags = () => {
       {/* Stationary Add Tag section at the top so creating the first tag never shifts the form down */}
       <Card
         title="Add tag"
-        description="Point tags capture a fixed window around one tap. Continuous tags start on the first tap (with pre-roll) and stop on the second tap."
+        description="Point tags capture a fixed window around one tap. Continuous tags start on the 1st tap (minus Before) and stop on the 2nd tap (plus After)."
         aside={
           tags.length === 0 && (
             <button type="button" onClick={loadStarter} className={buttonClass.secondary}>
@@ -197,7 +197,7 @@ const Tags = () => {
         <div role="radiogroup" aria-label="Tag mode" className="grid grid-cols-2 gap-2">
           {[
             { value: false, title: "Point tag", hint: "Tap once (−pre +post)" },
-            { value: true, title: "Continuous button", hint: "Tap to start, tap to stop" },
+            { value: true, title: "Continuous button", hint: "1st tap −pre · 2nd tap +post" },
           ].map((opt) => {
             const active = continuous === opt.value;
             return (
@@ -250,15 +250,14 @@ const Tags = () => {
           <MiniField label="Before">
             <SecondsInput value={pre} placeholder={defaults.pre} onChange={setPre} label="Seconds before tap" />
           </MiniField>
-          {continuous ? (
-            <span className="inline-flex items-center min-h-[44px] px-3 rounded border border-ink-700 text-xs font-medium text-ink-400">
-              Ends on 2nd tap
-            </span>
-          ) : (
-            <MiniField label="After">
-              <SecondsInput value={post} placeholder={defaults.post} onChange={setPost} label="Seconds after tap" />
-            </MiniField>
-          )}
+          <MiniField label="After">
+            <SecondsInput
+              value={post}
+              placeholder={defaults.post}
+              onChange={setPost}
+              label={continuous ? "Seconds after stop tap" : "Seconds after tap"}
+            />
+          </MiniField>
           <button
             type="button"
             onClick={addTag}
@@ -289,7 +288,7 @@ const Tags = () => {
 
       <Card
         title={`Your tags (${tags.length})`}
-        description="Group assigns each tag to a lane (G1–G10). Continuous tags start with Before pre-roll on the 1st tap and stop on the 2nd tap."
+        description="Group assigns each tag to a lane (G1–G10). Continuous tags start on the 1st tap (minus Before) and end on the 2nd tap (plus After)."
       >
         {deletedTag && (
           <div
@@ -394,21 +393,15 @@ const Tags = () => {
                         label={`${t.name} seconds before tap`}
                       />
                     </label>
-                    {t.continuous ? (
-                      <span className="inline-flex items-center justify-center min-h-[44px] px-2 text-xs text-ink-400">
-                        2nd tap
-                      </span>
-                    ) : (
-                      <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
-                        <span className="sm:sr-only">After</span>
-                        <SecondsInput
-                          value={t.post}
-                          placeholder={defaults.post}
-                          onChange={(v) => updateTag(t.name, { post: v })}
-                          label={`${t.name} seconds after tap`}
-                        />
-                      </label>
-                    )}
+                    <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
+                      <span className="sm:sr-only">After</span>
+                      <SecondsInput
+                        value={t.post}
+                        placeholder={defaults.post}
+                        onChange={(v) => updateTag(t.name, { post: v })}
+                        label={t.continuous ? `${t.name} seconds after stop tap` : `${t.name} seconds after tap`}
+                      />
+                    </label>
                   </div>
                 </li>
               ))}

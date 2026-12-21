@@ -40,7 +40,7 @@ export const clipWindow = (tag, defaults) => ({
 // Top-right badge on tag buttons and LayoutEditor tiles: distinguishes point tags from continuous tags
 export const tagWindowLabel = (tag, defaults) => {
   const { pre, post } = clipWindow(tag, defaults);
-  if (tag.continuous) return pre > 0 ? `−${pre} · CONT` : "CONT";
+  if (tag.continuous) return `CONT −${pre} +${post}`;
   return `−${pre} +${post}`;
 };
 

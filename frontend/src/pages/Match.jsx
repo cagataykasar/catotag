@@ -362,13 +362,14 @@ const Match = ({ onGoToTags }) => {
   };
 
   const startContinuousTag = (tag, backdateSec = 0) => {
-    const { pre } = clipWindow(tag, defaults);
+    const { pre, post } = clipWindow(tag, defaults);
     const tapAt = Math.max(0, getElapsedMs() / 1000 - backdateSec);
     const entry = {
       name: tag.name,
       color: tag.color,
       group: tag.group || 1,
       pre,
+      post,
       tapAt,
     };
     continuousBounceRef.current.set(tag.name, performance.now());
@@ -397,8 +398,9 @@ const Match = ({ onGoToTags }) => {
     if (performance.now() - bouncedAt < 350) return;
 
     const nowSec = getElapsedMs() / 1000;
+    const post = Number.isFinite(active.post) ? active.post : clipWindow(tag, defaults).post;
     const start = Math.max(0, parseFloat((active.tapAt - active.pre).toFixed(3)));
-    const end = parseFloat(Math.max(start + 1, nowSec).toFixed(3));
+    const end = parseFloat(Math.max(start + 1, nowSec + post).toFixed(3));
     const code = (active.name || "").toUpperCase();
     const inst = {
       uid: nextUidRef.current++,
