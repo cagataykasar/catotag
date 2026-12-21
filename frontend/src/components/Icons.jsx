@@ -4,9 +4,10 @@ const svgProps = (props) => ({
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
-  strokeWidth: 2,
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
+  // Square caps and mitred joins: instrument-panel look rather than soft UI icons
+  strokeWidth: 1.75,
+  strokeLinecap: "square",
+  strokeLinejoin: "miter",
   "aria-hidden": true,
   ...props,
 });
@@ -43,6 +44,17 @@ export const TagIcon = (props) => (
   <svg {...svgProps(props)}>
     <path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
     <circle cx="7.5" cy="7.5" r="1.5" />
+  </svg>
+);
+
+// Tag pad: a spanning button grid, mirrors what the Tags page edits
+export const GridIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <rect x="3.5" y="3.5" width="10" height="10" />
+    <rect x="16" y="3.5" width="4.5" height="4.5" />
+    <rect x="16" y="10.5" width="4.5" height="3" />
+    <rect x="3.5" y="16" width="4.5" height="4.5" />
+    <rect x="10.5" y="16" width="10" height="4.5" />
   </svg>
 );
 
@@ -93,5 +105,18 @@ export const PencilIcon = (props) => (
   <svg {...svgProps(props)}>
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
     <path d="M13.5 6.5l4 4" />
+  </svg>
+);
+
+export const SunIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+  </svg>
+);
+
+export const MoonIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
   </svg>
 );

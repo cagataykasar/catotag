@@ -3,55 +3,87 @@
 @tailwind utilities;
 
 /* Themes: colors as "R G B" channels (used by tailwind.config.js), chosen on the Account page.
-   Every theme is dark: surfaces go from ink-950 (page) to ink-600, text is light. */
+   The ink scale runs from the page (950) through raised surfaces (900, 800) and rules (700, 600)
+   to secondary text (400, 200); --fg is primary text. Daylight inverts the scale for sun glare.
+   --accent fills primary actions, --accent-text is accent-colored text on the page,
+   --on-accent is text on accent/amber fills, --paused marks a stopped clock. */
 :root,
 [data-theme="midnight"] {
-  --ink-950: 7 9 13;
-  --ink-900: 14 18 24;
-  --ink-800: 22 28 37;
-  --ink-700: 33 41 53;
-  --ink-600: 46 56 71;
-  --ink-400: 140 151 168;
-  --ink-200: 203 211 222;
-  --accent: 198 244 50;
-  --live: 255 59 59;
-  --text: 244 246 250;
+  --ink-950: 13 17 22;
+  --ink-900: 20 26 32;
+  --ink-800: 30 38 47;
+  --ink-700: 44 54 65;
+  --ink-600: 96 111 127;
+  --ink-400: 154 168 182;
+  --ink-200: 216 225 235;
+  --fg: 247 249 251;
+  --accent: 255 212 73;
+  --accent-text: 255 212 73;
+  --on-accent: 13 17 22;
+  --live: 255 77 61;
+  --paused: 255 159 10;
   --page-bg: rgb(var(--ink-950));
   --glow: none;
+  color-scheme: dark;
 }
 
 [data-theme="pitch"] {
-  --ink-950: 6 20 14;
-  --ink-900: 10 30 21;
-  --ink-800: 15 42 30;
-  --ink-700: 22 57 41;
-  --ink-600: 33 76 55;
-  --ink-400: 142 178 158;
-  --ink-200: 204 228 214;
-  --accent: 250 204 21;
-  --live: 255 82 82;
-  --text: 244 250 246;
-  /* Mowed-grass stripes */
-  --page-bg: repeating-linear-gradient(180deg, rgb(255 255 255 / 0.025) 0 96px, transparent 96px 192px),
-    rgb(var(--ink-950));
+  --ink-950: 8 20 14;
+  --ink-900: 14 29 21;
+  --ink-800: 21 41 30;
+  --ink-700: 31 58 43;
+  --ink-600: 82 120 99;
+  --ink-400: 147 181 162;
+  --ink-200: 211 230 218;
+  --fg: 243 250 245;
+  --accent: 242 210 92;
+  --accent-text: 242 210 92;
+  --on-accent: 8 20 14;
+  --live: 255 90 78;
+  --paused: 255 159 10;
+  --page-bg: rgb(var(--ink-950));
   --glow: none;
+  color-scheme: dark;
 }
 
 [data-theme="neon"] {
-  --ink-950: 16 8 28;
-  --ink-900: 27 14 46;
-  --ink-800: 39 20 64;
-  --ink-700: 55 29 88;
-  --ink-600: 76 42 116;
-  --ink-400: 184 160 212;
-  --ink-200: 232 216 246;
-  --accent: 255 61 154;
+  --ink-950: 18 8 31;
+  --ink-900: 28 15 48;
+  --ink-800: 40 22 67;
+  --ink-700: 58 33 92;
+  --ink-600: 122 86 166;
+  --ink-400: 187 163 216;
+  --ink-200: 230 216 245;
+  --fg: 255 245 251;
+  --accent: 255 79 163;
+  --accent-text: 255 125 187;
+  --on-accent: 18 8 31;
   --live: 255 122 61;
-  --text: 255 245 251;
+  --paused: 255 176 32;
   /* Sunset glow over a purple night sky */
-  --page-bg: radial-gradient(120% 55% at 50% 0%, rgb(255 122 61 / 0.32), rgb(255 61 154 / 0.14) 45%, transparent 75%),
+  --page-bg: radial-gradient(120% 55% at 50% 0%, rgb(255 122 61 / 0.28), rgb(255 61 154 / 0.12) 45%, transparent 75%),
     linear-gradient(180deg, rgb(30 12 58), rgb(var(--ink-950)) 65%);
-  --glow: 0 0 10px rgb(var(--accent) / 0.65), 0 0 28px rgb(var(--accent) / 0.35);
+  --glow: 0 0 6px rgb(var(--accent) / 0.35);
+  color-scheme: dark;
+}
+
+[data-theme="daylight"] {
+  --ink-950: 242 240 234;
+  --ink-900: 255 255 255;
+  --ink-800: 233 230 222;
+  --ink-700: 211 207 196;
+  --ink-600: 138 133 121;
+  --ink-400: 94 90 82;
+  --ink-200: 46 44 40;
+  --fg: 17 17 17;
+  --accent: 255 198 26;
+  --accent-text: 138 90 0;
+  --on-accent: 17 17 17;
+  --live: 190 30 20;
+  --paused: 166 77 0;
+  --page-bg: rgb(var(--ink-950));
+  --glow: none;
+  color-scheme: light;
 }
 
 html, body, #root {
@@ -59,8 +91,19 @@ html, body, #root {
 }
 body {
   background-color: rgb(var(--ink-950));
-  color: rgb(var(--text));
+  color: rgb(var(--fg));
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  caret-color: rgb(var(--accent-text));
   -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background-color: rgb(var(--accent) / 0.35);
+  color: rgb(var(--fg));
+}
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--accent-text));
+  outline-offset: 2px;
 }
 /* Fixed layer instead of background-attachment: fixed, which iOS Safari ignores */
 body::before {
@@ -98,5 +141,5 @@ input[type="color"] {
   cursor: pointer;
 }
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-input[type="color"]::-webkit-color-swatch { border: none; border-radius: 10px; }
-input[type="color"]::-moz-color-swatch { border: none; border-radius: 10px; }
+input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+input[type="color"]::-moz-color-swatch { border: none; border-radius: 4px; }

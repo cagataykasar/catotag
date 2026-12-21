@@ -20,6 +20,12 @@ It is designed for match analysts who record a match on camera. While the record
 - Immediate feedback on every tap: vibration (on supported devices), a visual highlight and a notification with an *Undo* action.
 - List of tagged moments with a compact timeline. Any entry can be deleted, and deletions can be undone.
 - The screen stays on while the clock is running (Screen Wake Lock API; requires HTTPS).
+- Protection against mistaps: tapping a tag while the clock is stopped asks to start (or resume) the clock first, a paused clock is marked *PAUSED*, pausing takes two taps, and a second tap on the same tag within one second does not create a duplicate.
+- The clock can be corrected without stopping it: nudge it by ±1 or ±10 seconds, or set it to an exact time.
+
+### Export and video alignment
+- The XML is exported from a dedicated export sheet with the team names.
+- If the camera and the clock did not start together, a video offset ("camera started before/after the clock by m:ss") shifts every clip in the exported XML. The sheet previews where the first clip lands in the video, and clips that end before the recording starts are left out. The offset is saved with the match and used again when it is re-exported from the archive or the account.
 
 ### Tags and layout
 - Free-form button grid with drag-to-move, resize handles, width and height steppers and an adjustable column count (2 to 8).
@@ -33,12 +39,13 @@ It is designed for match analysts who record a match on camera. While the record
 - When signed in, the archive is backed up to the account, and changes made on one device appear on the others.
 
 ### Appearance
-- Three dark themes, selectable per device on the *Account* page: *Midnight* (default), *Pitch* and *Neon Sunset*.
+- Four themes, selectable per device on the *Account* page: *Midnight* (default), *Pitch*, *Neon Sunset*, and the light, high-contrast *Daylight* theme for direct sunlight.
 - All themes meet WCAG AA contrast for text and controls.
 
 ### Reliability
 - Offline-first: all data is stored on the device and the application works without a network connection.
 - The current match is saved automatically after every change and restored when the application is reopened.
+- After the first visit, a service worker caches the application shell so the app opens without a network connection.
 
 ### Accounts and cloud backup (optional)
 - Users can create an account to back up their tags, layout, default clip window, presets and matches.

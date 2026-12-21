@@ -6,14 +6,16 @@ import {
   GROUP_COUNT,
   MAX_SECONDS,
   PRESETS_KEY,
+  STARTER_FOOTBALL_TAGS,
   TAGS_KEY,
   clampSeconds,
+  markerEdge,
   normalizeDefaults,
   normalizeTags,
   optionalSeconds,
 } from "../lib/tags";
 import { DEFAULT_LAYOUT, LAYOUT_KEY, normalizeLayout } from "../lib/layout";
-import { Card, MiniField, inputClass, miniInputClass } from "../components/ui";
+import { Card, MiniField, PageTitle, buttonClass, inputClass, miniInputClass } from "../components/ui";
 import { XIcon } from "../components/Icons";
 import LayoutEditor from "../components/LayoutEditor";
 
@@ -24,11 +26,12 @@ const SWATCHES = [
 
 const normalizePresets = (list) => (Array.isArray(list) ? list.filter((p) => p && p.name) : []);
 
-const GroupSelect = ({ value, onChange }) => (
+const GroupSelect = ({ value, onChange, label }) => (
   <select
     value={value}
     onChange={(e) => onChange(Number(e.target.value))}
-    className="h-7 rounded-md bg-ink-950 text-white text-sm px-1 focus:outline-none focus:ring-2 focus:ring-accent/40"
+    aria-label={label}
+    className="h-9 min-w-[44px] rounded-sm bg-ink-800 text-fg text-sm px-2 tabular-nums focus:outline-none focus:ring-1 focus:ring-accent-text"
   >
     {Array.from({ length: GROUP_COUNT }, (_, i) => i + 1).map((n) => (
       <option key={n} value={n}>{n}</option>
@@ -51,6 +54,24 @@ const SecondsInput = ({ value, placeholder, onChange, label }) => (
   />
 );
 
+// Square 44px color picker clipped to a 4px radius so it matches the flat swatch buttons
+const ColorPickerSwatch = ({ value, onChange, title, selected = false }) => (
+  <span
+    className={`relative inline-flex w-11 h-11 shrink-0 rounded overflow-hidden border border-ink-600 ${
+      selected ? "outline outline-2 outline-offset-2 outline-accent-text" : ""
+    }`}
+  >
+    <input
+      type="color"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      title={title}
+      aria-label={title}
+      className="absolute -inset-2 w-16 h-16 cursor-pointer"
+    />
+  </span>
+);
+
 const Tags = () => {
   const [tags, setTags] = useStoredState(TAGS_KEY, [], normalizeTags);
   const [defaults, setDefaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
@@ -59,11 +80,14 @@ const Tags = () => {
 
   const [newTag, setNewTag] = useState("");
   const [color, setColor] = useState(SWATCHES[0]);
+  const [continuous, setContinuous] = useState(false);
   const [group, setGroup] = useState(1);
   const [pre, setPre] = useState(null);
   const [post, setPost] = useState(null);
   const [error, setError] = useState("");
   const [presetName, setPresetName] = useState("");
+  const [presetError, setPresetError] = useState("");
+  const [deletedTag, setDeletedTag] = useState(null);
 
   const addTag = () => {
     const name = newTag.trim();
@@ -72,24 +96,63 @@ const Tags = () => {
       setError(`“${name}” already exists.`);
       return;
     }
-    setTags([...tags, { name, color, group, pre, post }]);
+    if (!setTags([...tags, { name, color, group, pre, post: continuous ? null : post, continuous }])) {
+      setError("Could not save tag: device storage is full or unavailable.");
+      return;
+    }
     setNewTag("");
     setError("");
   };
 
-  const updateTag = (name, patch) => setTags(tags.map((t) => (t.name === name ? { ...t, ...patch } : t)));
+  const loadStarter = () => {
+    if (!setTags(STARTER_FOOTBALL_TAGS)) {
+      setError("Could not save starter tags: device storage is full or unavailable.");
+      return;
+    }
+    setLayout(normalizeLayout({ cols: 3 }));
+    setError("");
+  };
 
-  const removeTag = (name) => setTags(tags.filter((t) => t.name !== name));
+  const updateTag = (name, patch) => {
+    if (!setTags(tags.map((t) => (t.name === name ? { ...t, ...patch } : t)))) {
+      setError("Could not save change: device storage is full or unavailable.");
+    }
+  };
+
+  const removeTag = (name) => {
+    const index = tags.findIndex((t) => t.name === name);
+    if (index === -1) return;
+    const removed = tags[index];
+    if (!setTags(tags.filter((t) => t.name !== name))) {
+      setError("Could not delete tag: device storage is unavailable.");
+      return;
+    }
+    setDeletedTag({ tag: removed, index });
+  };
+
+  const undoRemoveTag = () => {
+    if (!deletedTag) return;
+    const next = [...tags];
+    next.splice(Math.min(deletedTag.index, next.length), 0, deletedTag.tag);
+    if (setTags(next)) setDeletedTag(null);
+  };
 
   const savePreset = () => {
     const name = presetName.trim();
     if (!name || tags.length === 0) return;
+    const exists = presets.some((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (exists && !window.confirm(`Overwrite existing preset “${name}”?`)) return;
     // A preset stores the tags with their button positions plus the column count
-    setPresets([
+    const saved = setPresets([
       ...presets.filter((p) => p.name.toLowerCase() !== name.toLowerCase()),
       { name, tags, cols: layout.cols },
     ]);
+    if (!saved) {
+      setPresetError("Could not save preset: device storage is full or unavailable.");
+      return;
+    }
     setPresetName("");
+    setPresetError("");
   };
 
   const applyPreset = (preset) => {
@@ -104,10 +167,21 @@ const Tags = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
-      <h1 className="text-2xl font-extrabold">Tags</h1>
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+      <PageTitle>Tags</PageTitle>
 
-      <Card title="Add tag">
+      {/* Stationary Add Tag section at the top so creating the first tag never shifts the form down */}
+      <Card
+        title="Add tag"
+        description="Point tags capture a fixed window around one tap. Continuous tags start on the first tap (with pre-roll) and stop on the second tap."
+        aside={
+          tags.length === 0 && (
+            <button type="button" onClick={loadStarter} className={buttonClass.secondary}>
+              Load starter set
+            </button>
+          )
+        }
+      >
         <input
           value={newTag}
           onChange={(e) => {
@@ -115,48 +189,90 @@ const Tags = () => {
             setError("");
           }}
           onKeyDown={(e) => e.key === "Enter" && addTag()}
-          placeholder="Tag name, e.g. Goal"
+          placeholder="Tag name, e.g. Goal or Possession"
+          aria-label="Tag name"
           className={inputClass}
         />
+
+        <div role="radiogroup" aria-label="Tag mode" className="grid grid-cols-2 gap-2">
+          {[
+            { value: false, title: "Point tag", hint: "Tap once (−pre +post)" },
+            { value: true, title: "Continuous button", hint: "Tap to start, tap to stop" },
+          ].map((opt) => {
+            const active = continuous === opt.value;
+            return (
+              <button
+                key={opt.title}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setContinuous(opt.value)}
+                className={`min-h-[44px] px-3 py-2 rounded border text-left transition ${
+                  active
+                    ? "border-accent-text bg-accent/15 text-fg"
+                    : "border-ink-600 bg-ink-900 text-ink-400 hover:bg-ink-800 hover:text-fg"
+                }`}
+              >
+                <div className="font-display font-bold text-base uppercase tracking-[0.04em] leading-tight">
+                  {opt.title}
+                </div>
+                <div className="text-xs text-ink-400 leading-tight mt-0.5">{opt.hint}</div>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {SWATCHES.map((c) => (
             <button
               key={c}
+              type="button"
               onClick={() => setColor(c)}
               aria-label={`Color ${c}`}
-              className={`w-8 h-8 rounded-full transition ${
-                color === c ? "ring-2 ring-offset-2 ring-offset-ink-900 ring-white scale-110" : ""
+              aria-pressed={color === c}
+              className={`w-11 h-11 rounded transition ${
+                color === c ? "outline outline-2 outline-offset-2 outline-accent-text" : ""
               }`}
-              style={{ backgroundColor: c }}
+              style={{ backgroundColor: c, boxShadow: markerEdge(c) }}
             />
           ))}
-          <input
-            type="color"
+          <ColorPickerSwatch
             value={color}
-            onChange={(e) => setColor(e.target.value)}
+            onChange={setColor}
             title="Custom color"
-            className={`w-8 h-8 ${SWATCHES.includes(color) ? "" : "ring-2 ring-offset-2 ring-offset-ink-900 ring-white rounded-[10px]"}`}
+            selected={!SWATCHES.includes(color)}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <MiniField label="Group">
-            <GroupSelect value={group} onChange={setGroup} />
+            <GroupSelect value={group} onChange={setGroup} label="New tag group" />
           </MiniField>
           <MiniField label="Before">
             <SecondsInput value={pre} placeholder={defaults.pre} onChange={setPre} label="Seconds before tap" />
           </MiniField>
-          <MiniField label="After">
-            <SecondsInput value={post} placeholder={defaults.post} onChange={setPost} label="Seconds after tap" />
-          </MiniField>
+          {continuous ? (
+            <span className="inline-flex items-center min-h-[44px] px-3 rounded border border-ink-700 text-xs font-medium text-ink-400">
+              Ends on 2nd tap
+            </span>
+          ) : (
+            <MiniField label="After">
+              <SecondsInput value={post} placeholder={defaults.post} onChange={setPost} label="Seconds after tap" />
+            </MiniField>
+          )}
           <button
+            type="button"
             onClick={addTag}
             disabled={!newTag.trim()}
-            className="ml-auto h-11 px-6 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 transition"
+            className={`${buttonClass.primary} ml-auto h-11 px-6`}
           >
             Add
           </button>
         </div>
-        {error && <p className="text-sm text-red-300">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-live">
+            {error}
+          </p>
+        )}
       </Card>
 
       {tags.length > 0 && (
@@ -164,6 +280,7 @@ const Tags = () => {
           <LayoutEditor
             tags={tags}
             cols={layout.cols}
+            defaults={defaults}
             onChangeTags={setTags}
             onChangeCols={(cols) => setLayout(normalizeLayout({ cols }))}
           />
@@ -172,55 +289,131 @@ const Tags = () => {
 
       <Card
         title={`Your tags (${tags.length})`}
-        description="Before/After are seconds around the tap. Leave empty to use the default clip window."
+        description="Group assigns each tag to a lane (G1–G10). Continuous tags start with Before pre-roll on the 1st tap and stop on the 2nd tap."
       >
+        {deletedTag && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded border border-ink-600 bg-ink-900 px-3 py-1.5 text-sm"
+          >
+            <span className="truncate">
+              Deleted <strong className="font-semibold uppercase">{deletedTag.tag.name}</strong>
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={undoRemoveTag}
+                className="h-11 px-3 rounded font-display font-bold text-base uppercase tracking-wider text-accent-text hover:bg-ink-800"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeletedTag(null)}
+                aria-label="Dismiss"
+                className="w-11 h-11 grid place-items-center rounded text-ink-400 hover:bg-ink-800"
+              >
+                <XIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {tags.length === 0 ? (
-          <p className="text-sm text-ink-400">No tags yet. Add your first tag above.</p>
+          <p className="text-sm text-ink-400">No tags yet. Add your first tag above or load the starter set.</p>
         ) : (
-          <ul className="-my-3 divide-y divide-ink-800">
-            {tags.map((t) => (
-              <li key={t.name} className="py-3 space-y-2">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="color"
-                    value={t.color}
-                    onChange={(e) => updateTag(t.name, { color: e.target.value })}
-                    title="Change color"
-                    className="w-9 h-9 shrink-0"
-                  />
-                  <span className="flex-1 min-w-0 truncate font-bold uppercase tracking-wide">{t.name}</span>
-                  <button
-                    onClick={() => removeTag(t.name)}
-                    aria-label={`Delete ${t.name}`}
-                    className="w-9 h-9 grid place-items-center rounded-lg text-ink-400 hover:text-red-300 hover:bg-red-500/10"
-                  >
-                    <XIcon className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 sm:pl-12">
-                  <MiniField label="Group">
-                    <GroupSelect value={t.group || 1} onChange={(g) => updateTag(t.name, { group: g })} />
-                  </MiniField>
-                  <MiniField label="Before">
-                    <SecondsInput
-                      value={t.pre}
-                      placeholder={defaults.pre}
-                      onChange={(v) => updateTag(t.name, { pre: v })}
-                      label={`${t.name} seconds before tap`}
+          <div>
+            <div className="hidden sm:grid sm:grid-cols-[44px_minmax(0,1fr)_82px_64px_68px_68px_44px] items-center gap-3 pb-2 border-b border-ink-700 font-display font-semibold text-xs uppercase tracking-[0.14em] text-ink-400">
+              <span aria-hidden="true" />
+              <span>Tag</span>
+              <span className="text-center">Mode</span>
+              <span className="text-center">Group</span>
+              <span className="text-center">Before</span>
+              <span className="text-center">After</span>
+              <span aria-hidden="true" />
+            </div>
+            <ul className="divide-y divide-ink-700 border-t border-ink-700 sm:border-t-0">
+              {tags.map((t) => (
+                <li
+                  key={t.name}
+                  className="py-2.5 flex flex-col gap-2 sm:grid sm:grid-cols-[44px_minmax(0,1fr)_82px_64px_68px_68px_44px] sm:items-center sm:gap-3"
+                >
+                  <div className="flex items-center gap-3 sm:contents">
+                    <ColorPickerSwatch
+                      value={t.color}
+                      onChange={(next) => updateTag(t.name, { color: next })}
+                      title={`Change color for ${t.name}`}
                     />
-                  </MiniField>
-                  <MiniField label="After">
-                    <SecondsInput
-                      value={t.post}
-                      placeholder={defaults.post}
-                      onChange={(v) => updateTag(t.name, { post: v })}
-                      label={`${t.name} seconds after tap`}
-                    />
-                  </MiniField>
-                </div>
-              </li>
-            ))}
-          </ul>
+                    <div className="flex-1 min-w-0 flex items-center gap-2">
+                      <span className="truncate font-display font-bold text-lg uppercase tracking-[0.03em]">
+                        {t.name}
+                      </span>
+                      {t.continuous && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent-text text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.08em] leading-none">
+                          CONT
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeTag(t.name)}
+                      aria-label={`Delete ${t.name}`}
+                      className="sm:order-last w-11 h-11 -mr-1.5 sm:mr-0 grid place-items-center rounded text-ink-400 hover:text-live hover:bg-live/10 transition"
+                    >
+                      <XIcon className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 sm:contents">
+                    <button
+                      type="button"
+                      aria-pressed={t.continuous}
+                      aria-label={`${t.name} mode: ${t.continuous ? "Continuous" : "Point"}. Tap to switch.`}
+                      onClick={() => updateTag(t.name, { continuous: !t.continuous })}
+                      className={`min-h-[44px] px-2.5 rounded border text-xs font-display font-bold uppercase tracking-[0.08em] transition ${
+                        t.continuous
+                          ? "border-accent-text bg-accent/15 text-fg"
+                          : "border-ink-600 bg-ink-900 text-ink-400 hover:bg-ink-800 hover:text-fg"
+                      }`}
+                    >
+                      {t.continuous ? "Cont" : "Point"}
+                    </button>
+                    <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
+                      <span className="sm:sr-only">Group</span>
+                      <GroupSelect
+                        value={t.group || 1}
+                        onChange={(g) => updateTag(t.name, { group: g })}
+                        label={`${t.name} group`}
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
+                      <span className="sm:sr-only">Before</span>
+                      <SecondsInput
+                        value={t.pre}
+                        placeholder={defaults.pre}
+                        onChange={(v) => updateTag(t.name, { pre: v })}
+                        label={`${t.name} seconds before tap`}
+                      />
+                    </label>
+                    {t.continuous ? (
+                      <span className="inline-flex items-center justify-center min-h-[44px] px-2 text-xs text-ink-400">
+                        2nd tap
+                      </span>
+                    ) : (
+                      <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
+                        <span className="sm:sr-only">After</span>
+                        <SecondsInput
+                          value={t.post}
+                          placeholder={defaults.post}
+                          onChange={(v) => updateTag(t.name, { post: v })}
+                          label={`${t.name} seconds after tap`}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </Card>
 
@@ -257,42 +450,56 @@ const Tags = () => {
         <div className="flex gap-2">
           <input
             value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
+            onChange={(e) => {
+              setPresetName(e.target.value);
+              setPresetError("");
+            }}
             onKeyDown={(e) => e.key === "Enter" && savePreset()}
             placeholder="Preset name, e.g. Tactical analysis"
+            aria-label="Preset name"
             className={inputClass}
           />
           <button
+            type="button"
             onClick={savePreset}
             disabled={!presetName.trim() || tags.length === 0}
-            className="h-11 px-5 shrink-0 rounded-xl bg-ink-700 font-bold hover:bg-ink-600 disabled:opacity-40 transition"
+            className={`${buttonClass.secondary} shrink-0 px-5`}
           >
             Save
           </button>
         </div>
+        {presetError && (
+          <p role="alert" className="text-sm text-live">
+            {presetError}
+          </p>
+        )}
         {presets.length === 0 ? (
           <p className="text-sm text-ink-400">No saved presets yet.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-ink-700 border-t border-ink-700">
             {presets.map((p) => (
-              <li key={p.name} className="rounded-xl bg-ink-800 border border-ink-700 p-3 space-y-2">
+              <li key={p.name} className="py-3 space-y-2">
                 <div className="flex items-center gap-2">
                   <div className="flex-1 min-w-0">
-                    <div className="truncate font-bold">{p.name}</div>
-                    <div className="text-xs text-ink-400">
+                    <div className="truncate font-display font-bold text-lg uppercase tracking-[0.03em]">
+                      {p.name}
+                    </div>
+                    <div className="text-xs text-ink-400 tabular-nums">
                       {(p.tags || []).length} tags{p.cols ? ` · ${p.cols} columns` : ""}
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => applyPreset(p)}
-                    className="h-9 px-4 rounded-lg bg-accent text-ink-950 text-sm font-bold hover:brightness-110"
+                    className="h-11 px-4 rounded border border-ink-600 text-sm font-semibold text-fg hover:bg-ink-800 transition"
                   >
                     Use
                   </button>
                   <button
+                    type="button"
                     onClick={() => deletePreset(p)}
                     aria-label={`Delete preset ${p.name}`}
-                    className="w-9 h-9 grid place-items-center rounded-lg text-ink-400 hover:text-red-300 hover:bg-red-500/10"
+                    className="w-11 h-11 -mr-1.5 grid place-items-center rounded text-ink-400 hover:text-live hover:bg-live/10 transition"
                   >
                     <XIcon className="w-4 h-4" />
                   </button>
@@ -301,10 +508,15 @@ const Tags = () => {
                   {normalizeTags(p.tags).map((t) => (
                     <span
                       key={t.name}
-                      className="px-2 py-0.5 rounded-full text-xs font-semibold"
-                      style={{ backgroundColor: `${t.color}33`, color: t.color }}
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-ink-900 border border-ink-700 text-xs font-medium text-ink-200"
                     >
+                      <span
+                        className="w-2.5 h-2.5 rounded-[2px] shrink-0"
+                        style={{ backgroundColor: t.color, boxShadow: markerEdge(t.color) }}
+                        aria-hidden="true"
+                      />
                       {t.name}
+                      {t.continuous && <span className="text-[10px] text-accent-text font-semibold uppercase">CONT</span>}
                     </span>
                   ))}
                 </div>
