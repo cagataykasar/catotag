@@ -13,7 +13,7 @@ import {
 import { DEFAULT_LAYOUT, LAYOUT_KEY, gridArea, normalizeLayout, resolveLayout } from "../lib/layout";
 import { MATCH_KEY, newMatchId } from "../lib/sync";
 import { STORAGE_EVENT } from "../lib/useStoredState";
-import { buildFileName, exportXml } from "../lib/xml";
+import { alignToVideo, buildFileName, exportXml } from "../lib/xml";
 import { inputClass } from "../components/ui";
 import { DownloadIcon, PauseIcon, PlayIcon, ResetIcon, XIcon } from "../components/Icons";
 
@@ -34,10 +34,19 @@ const loadMatch = () => {
       accumulatedMs: Number(m.accumulatedMs) || 0,
       startedAt: Number(m.startedAt) || null,
       createdAt: m.createdAt || new Date().toISOString(),
+      videoOffset: Number(m.videoOffset) || 0,
     };
   } catch {
     return null;
   }
+};
+
+// "12:30" -> 750 s; a bare number counts in `bareUnit` seconds (60 for minutes, 1 for seconds)
+const parseDuration = (text, bareUnit) => {
+  const t = (text || "").trim();
+  const mmss = t.match(/^(\d{1,3}):([0-5]?\d)$/);
+  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) * bareUnit : null;
 };
 
 const timeRange = (inst) => `${formatTime(inst.start * 1000)} – ${formatTime(inst.end * 1000)}`;
@@ -53,6 +62,11 @@ const Match = () => {
   const nextUidRef = useRef((saved?.instances || []).reduce((m, i) => Math.max(m, Number(i.uid) || 0), -1) + 1);
   const [teamA, setTeamA] = useState(saved?.teamA || "");
   const [teamB, setTeamB] = useState(saved?.teamB || "");
+  // Seconds the camera started before the clock (negative: after); applied to the exported XML only
+  const [videoOffset, setVideoOffset] = useState(saved?.videoOffset || 0);
+  const [offsetText, setOffsetText] = useState(() => (saved?.videoOffset ? formatTime(Math.abs(saved.videoOffset) * 1000) : ""));
+  const [showClockAdjust, setShowClockAdjust] = useState(false);
+  const [clockText, setClockText] = useState("");
   const [restored, setRestored] = useState(
     () => !!saved && (saved.instances.length > 0 || saved.accumulatedMs > 0 || saved.startedAt !== null)
   );
@@ -86,6 +100,21 @@ const Match = () => {
     setStartedAt(null);
   };
 
+  // Correct the clock without stopping it, e.g. when it was started a few seconds after the camera
+  const setClockTo = (targetMs) => {
+    const runningMs = startedAt !== null ? Math.max(0, Date.now() - startedAt) : 0;
+    setAccumulatedMs(Math.max(0, targetMs) - runningMs);
+  };
+  const nudgeClock = (deltaMs) => setClockTo(getElapsedMs() + deltaMs);
+
+  const handleSetClock = (e) => {
+    e.preventDefault();
+    const sec = parseDuration(clockText, 60);
+    if (sec === null) return;
+    setClockTo(sec * 1000);
+    setClockText("");
+  };
+
   const resetTimer = () => {
     setStartedAt(null);
     setAccumulatedMs(0);
@@ -106,6 +135,8 @@ const Match = () => {
     setInstances([]);
     setTeamA("");
     setTeamB("");
+    setVideoOffset(0);
+    setOffsetText("");
     setRestored(false);
     setToast(null);
   };
@@ -152,7 +183,7 @@ const Match = () => {
     try {
       localStorage.setItem(
         MATCH_KEY,
-        JSON.stringify({ v: 2, id: matchId, createdAt, instances, teamA, teamB, accumulatedMs, startedAt })
+        JSON.stringify({ v: 2, id: matchId, createdAt, instances, teamA, teamB, accumulatedMs, startedAt, videoOffset })
       );
       setSaveFailed(false);
     } catch {
@@ -160,7 +191,7 @@ const Match = () => {
     }
     // Lets the cloud sync pick up the change
     window.dispatchEvent(new CustomEvent(STORAGE_EVENT, { detail: MATCH_KEY }));
-  }, [matchId, createdAt, instances, teamA, teamB, accumulatedMs, startedAt]);
+  }, [matchId, createdAt, instances, teamA, teamB, accumulatedMs, startedAt, videoOffset]);
 
   useEffect(() => {
     if (!toast) return;
@@ -216,7 +247,17 @@ const Match = () => {
     });
   };
 
-  const handleDownloadXml = () => exportXml(instances, teamA, teamB);
+  const handleDownloadXml = () => exportXml(instances, teamA, teamB, undefined, videoOffset);
+
+  const updateOffset = (text, sign) => {
+    setOffsetText(text);
+    const sec = parseDuration(text, 1);
+    setVideoOffset(sec === null ? 0 : sign * sec);
+  };
+  const offsetSign = videoOffset < 0 ? -1 : 1;
+  const aligned = alignToVideo(instances, videoOffset);
+  const droppedClips = instances.length - aligned.length;
+  const firstClip = instances[0];
 
   // Tag buttons placed on the grid designed in the Tags page
   const buttons = resolveLayout(tagTypes, layout.cols);
@@ -243,9 +284,14 @@ const Match = () => {
             className={`w-3 h-3 rounded-full shrink-0 ${isRunning ? "bg-live animate-pulse" : "bg-ink-600"}`}
             title={isRunning ? "Running" : "Stopped"}
           />
-          <div className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight leading-none theme-glow">
+          <button
+            onClick={() => setShowClockAdjust((v) => !v)}
+            aria-expanded={showClockAdjust}
+            title="Adjust clock"
+            className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight leading-none theme-glow rounded-lg hover:bg-ink-800/60 transition"
+          >
             {formatTime(elapsedMs)}
-          </div>
+          </button>
           <div className="ml-auto flex gap-2">
             <button
               onClick={handleConfirmResetTimer}
@@ -274,6 +320,36 @@ const Match = () => {
             )}
           </div>
         </div>
+        {showClockAdjust && (
+          <div className="max-w-5xl mx-auto px-4 pb-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-ink-400 mr-1">Adjust clock</span>
+            {[-10, -1, 1, 10].map((d) => (
+              <button
+                key={d}
+                onClick={() => nudgeClock(d * 1000)}
+                className="h-10 min-w-[52px] px-2 rounded-lg bg-ink-800 border border-ink-700 font-bold tabular-nums hover:bg-ink-700"
+              >
+                {d > 0 ? `+${d}s` : `${d}s`}
+              </button>
+            ))}
+            <form onSubmit={handleSetClock} className="flex items-center gap-1.5">
+              <input
+                value={clockText}
+                onChange={(e) => setClockText(e.target.value)}
+                placeholder="mm:ss"
+                inputMode="numeric"
+                aria-label="Set clock to"
+                className="w-20 h-10 px-2 rounded-lg bg-ink-800 border border-ink-600 text-center tabular-nums placeholder-ink-400 focus:outline-none focus:border-accent"
+              />
+              <button type="submit" disabled={parseDuration(clockText, 60) === null} className="h-10 px-3 rounded-lg bg-ink-700 font-bold hover:bg-ink-600 disabled:opacity-40">
+                Set
+              </button>
+            </form>
+            <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded-lg text-sm font-semibold text-accent hover:bg-ink-800">
+              Done
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="max-w-5xl mx-auto px-4 py-4 space-y-6">
@@ -407,14 +483,53 @@ const Match = () => {
             <input placeholder="Home team" value={teamA} onChange={(e) => setTeamA(e.target.value)} className={inputClass} />
             <input placeholder="Away team" value={teamB} onChange={(e) => setTeamB(e.target.value)} className={inputClass} />
           </div>
+          {/* Video alignment: XML times are relative to the clock, the editor uses the recording */}
+          <div className="rounded-xl bg-ink-800/60 border border-ink-700 p-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-semibold">Camera started</span>
+              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-ink-950">
+                {[
+                  [1, "before"],
+                  [-1, "after"],
+                ].map(([sign, label]) => (
+                  <button
+                    key={label}
+                    onClick={() => updateOffset(offsetText, sign)}
+                    className={`h-8 px-3 rounded-md text-sm font-semibold ${offsetSign === sign ? "bg-ink-600 text-white" : "text-ink-400"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="font-semibold">the clock by</span>
+              <input
+                value={offsetText}
+                onChange={(e) => updateOffset(e.target.value, offsetSign)}
+                placeholder="0:00"
+                inputMode="numeric"
+                aria-label="Video offset (m:ss or seconds)"
+                className="w-20 h-8 px-2 rounded-lg bg-ink-950 border border-ink-600 text-center tabular-nums placeholder-ink-400 focus:outline-none focus:border-accent"
+              />
+            </div>
+            <p className="text-xs text-ink-400">
+              {videoOffset === 0
+                ? "Leave at 0:00 if you started the clock and the recording together."
+                : firstClip
+                ? `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s: first clip ${formatTime(firstClip.start * 1000)} → ${formatTime(Math.max(0, firstClip.start + videoOffset) * 1000)} in the video.`
+                : `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s in the exported XML.`}
+              {droppedClips > 0 && (
+                <span className="text-amber-400"> {droppedClips} clip{droppedClips > 1 ? "s" : ""} end before the recording starts and will be left out.</span>
+              )}
+            </p>
+          </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               onClick={handleDownloadXml}
-              disabled={instances.length === 0}
-              className="flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition"
+              disabled={aligned.length === 0}
+              className="w-full sm:flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition"
             >
               <DownloadIcon className="w-5 h-5" />
-              Download XML ({instances.length} tags)
+              Download XML ({aligned.length} tags)
             </button>
             <button
               onClick={handleNewMatch}

@@ -153,7 +153,13 @@ const SavedMatches = ({ stamp }) => {
     try {
       const full = await api(`/sync/matches/${m.match_id}`);
       const data = full.data || {};
-      await exportXml(Array.isArray(data.instances) ? data.instances : [], data.teamA, data.teamB, new Date(m.created_at));
+      await exportXml(
+        Array.isArray(data.instances) ? data.instances : [],
+        data.teamA,
+        data.teamB,
+        new Date(m.created_at),
+        Number(data.videoOffset) || 0
+      );
     } catch (err) {
       window.alert(err.message);
     } finally {

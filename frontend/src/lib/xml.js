@@ -2,8 +2,19 @@
 const escapeXml = (str) =>
   str.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
 
+// Shift every clip by the video offset (seconds the camera started before the clock; negative = after).
+// Clips that end before the recording starts are dropped; starts are clamped to 0.
+export const alignToVideo = (instances, offsetSec = 0) =>
+  instances
+    .map((inst) => ({
+      ...inst,
+      start: Math.max(0, Number(inst.start ?? 0) + offsetSec),
+      end: Number(inst.end ?? 0) + offsetSec,
+    }))
+    .filter((inst) => inst.end > 0);
+
 // Build the XML string in the exact schema the editing software imports; IDs are sequential
-export const generateXmlFromInstances = (instancesList) => {
+export const generateXmlFromInstances = (instancesList, offsetSec = 0) => {
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += "<file>\n";
   xml += "  <SORT_INFO>\n";
@@ -11,7 +22,7 @@ export const generateXmlFromInstances = (instancesList) => {
   xml += "  </SORT_INFO>\n";
   xml += "  <ALL_INSTANCES>\n";
 
-  instancesList.forEach((inst, id) => {
+  alignToVideo(instancesList, offsetSec).forEach((inst, id) => {
     const code = escapeXml((inst.code ?? "").toString().toUpperCase());
     const start = Number(inst.start ?? 0).toFixed(3);
     const end = Number(inst.end ?? 0).toFixed(3);
@@ -64,8 +75,8 @@ export const buildFileName = (teamA, teamB, date = new Date()) => {
 };
 
 // Share sheet on phones when the browser accepts the file, plain download otherwise
-export const exportXml = async (instances, teamA, teamB, date) => {
-  const text = generateXmlFromInstances(instances);
+export const exportXml = async (instances, teamA, teamB, date, offsetSec = 0) => {
+  const text = generateXmlFromInstances(instances, offsetSec);
   const filename = buildFileName(teamA, teamB, date);
   const isTouch = window.matchMedia?.("(pointer: coarse)").matches;
   if (isTouch && navigator.canShare) {
