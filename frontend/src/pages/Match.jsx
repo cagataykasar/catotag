@@ -78,6 +78,9 @@ const Match = () => {
   const [toast, setToast] = useState(null);
   const toastSeqRef = useRef(0);
   const showToast = (t) => setToast({ ...t, id: ++toastSeqRef.current });
+  const recentTagsRef = useRef(new Map());
+  const [pendingTag, setPendingTag] = useState(null);
+  const [pauseUntil, setPauseUntil] = useState(0);
 
   // Match timer state: wall-clock based, so throttled/frozen tabs and reloads keep correct time.
   // elapsed = accumulatedMs + (now - startedAt) while running.
@@ -88,9 +91,11 @@ const Match = () => {
 
   const getElapsedMs = () => accumulatedMs + (startedAt !== null ? Math.max(0, Date.now() - startedAt) : 0);
   const elapsedMs = getElapsedMs();
+  const isPaused = !isRunning && elapsedMs > 0;
 
   const startTimer = () => {
     if (isRunning) return;
+    setPendingTag(null);
     setStartedAt(Date.now());
   };
 
@@ -115,7 +120,19 @@ const Match = () => {
     setClockText("");
   };
 
+  const handlePauseClick = () => {
+    const now = performance.now();
+    if (now < pauseUntil) {
+      setPauseUntil(0);
+      pauseTimer();
+    } else {
+      setPauseUntil(now + 3000);
+    }
+  };
+
   const resetTimer = () => {
+    setPendingTag(null);
+    setPauseUntil(0);
     setStartedAt(null);
     setAccumulatedMs(0);
   };
@@ -129,6 +146,7 @@ const Match = () => {
     const ok = window.confirm("Start a new match? All tagged moments and the timer will be cleared.");
     if (!ok) return;
     resetTimer();
+    recentTagsRef.current.clear();
     // The finished match keeps its id in the cloud backup; this one starts fresh
     setMatchId(newMatchId());
     setCreatedAt(new Date().toISOString());
@@ -199,9 +217,40 @@ const Match = () => {
     return () => clearTimeout(id);
   }, [toast]);
 
+  useEffect(() => {
+    if (!pendingTag) return;
+    const id = setTimeout(() => setPendingTag(null), 8000);
+    return () => clearTimeout(id);
+  }, [pendingTag]);
+
+  useEffect(() => {
+    if (!pauseUntil) return;
+    const id = setTimeout(() => setPauseUntil(0), pauseUntil - performance.now());
+    return () => clearTimeout(id);
+  }, [pauseUntil]);
+
   const removeInstance = (uid) => setInstances((prev) => prev.filter((i) => i.uid !== uid));
 
   const handleTagClick = (tag) => {
+    const recent = recentTagsRef.current.get(tag.name);
+    if (recent && performance.now() - recent.at < 1000 && instances.includes(recent.inst)) {
+      if (navigator.vibrate) navigator.vibrate(20);
+      showToast({
+        color: tag.color,
+        title: "Already tagged",
+        detail: recent.inst.code,
+        undo: () => removeInstance(recent.inst.uid),
+      });
+      return;
+    }
+    if (!isRunning) {
+      setPendingTag(tag);
+      return;
+    }
+    recordTag(tag);
+  };
+
+  const recordTag = (tag) => {
     const { pre, post } = clipWindow(tag, defaults);
     const nowSec = getElapsedMs() / 1000;
     const start = Math.max(0, parseFloat((nowSec - pre).toFixed(3)));
@@ -218,6 +267,7 @@ const Match = () => {
       label: { group: "Event", text: code },
       time_iso: new Date().toISOString(),
     };
+    recentTagsRef.current.set(tag.name, { at: performance.now(), inst });
     setInstances((prev) => [...prev, inst]);
 
     if (navigator.vibrate) navigator.vibrate(40);
@@ -226,7 +276,6 @@ const Match = () => {
       color: inst.color,
       title: code,
       detail: timeRange(inst),
-      warn: isRunning ? null : "Timer is not running",
       undo: () => removeInstance(inst.uid),
     });
   };
@@ -279,20 +328,31 @@ const Match = () => {
         className="sticky top-0 md:top-14 z-20 bg-ink-950/95 backdrop-blur border-b border-ink-800"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
-          <span
-            className={`w-3 h-3 rounded-full shrink-0 ${isRunning ? "bg-live animate-pulse" : "bg-ink-600"}`}
-            title={isRunning ? "Running" : "Stopped"}
-          />
-          <button
-            onClick={() => setShowClockAdjust((v) => !v)}
-            aria-expanded={showClockAdjust}
-            title="Adjust clock"
-            className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight leading-none theme-glow rounded-lg hover:bg-ink-800/60 transition"
-          >
-            {formatTime(elapsedMs)}
-          </button>
-          <div className="ml-auto flex gap-2">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
+            {!isPaused && (
+              <span
+                className={`w-3 h-3 rounded-full shrink-0 ${isRunning ? "bg-live animate-pulse" : "bg-ink-600"}`}
+                title={isRunning ? "Running" : "Stopped"}
+              />
+            )}
+            <button
+              onClick={() => setShowClockAdjust((v) => !v)}
+              aria-expanded={showClockAdjust}
+              title="Adjust clock"
+              className={`font-extrabold tabular-nums tracking-tight leading-none theme-glow sm:text-6xl rounded-lg hover:bg-ink-800/60 transition ${
+                isPaused ? "text-4xl" : "text-[11vw] min-[400px]:text-5xl"
+              }`}
+            >
+              {formatTime(elapsedMs)}
+            </button>
+            {isPaused && (
+              <span className="rounded-lg bg-amber-400/15 px-1.5 py-1 text-xs font-extrabold tracking-wide text-amber-300 motion-safe:animate-pulse">
+                PAUSED
+              </span>
+            )}
+          </div>
+          <div className="ml-auto flex gap-2 shrink-0">
             <button
               onClick={handleConfirmResetTimer}
               disabled={elapsedMs === 0}
@@ -303,19 +363,23 @@ const Match = () => {
             </button>
             {isRunning ? (
               <button
-                onClick={pauseTimer}
-                className="h-12 px-4 sm:px-5 flex items-center gap-2 rounded-xl bg-amber-400 text-ink-950 font-bold hover:bg-amber-300 transition"
+                onClick={handlePauseClick}
+                className={`h-12 w-28 sm:w-36 flex items-center justify-center gap-2 rounded-xl font-bold transition touch-manipulation ${
+                  pauseUntil
+                    ? "border-2 border-amber-400 text-amber-300 text-sm sm:text-base"
+                    : "bg-amber-400 text-ink-950 hover:bg-amber-300"
+                }`}
               >
-                <PauseIcon className="w-5 h-5" />
-                Pause
+                {!pauseUntil && <PauseIcon className="w-5 h-5" />}
+                {pauseUntil ? "Tap to pause" : "Pause"}
               </button>
             ) : (
               <button
                 onClick={startTimer}
-                className="h-12 px-4 sm:px-5 flex items-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 transition"
+                className="h-12 px-3 sm:px-5 flex items-center gap-2 rounded-xl bg-accent text-ink-950 font-bold hover:brightness-110 transition"
               >
-                <PlayIcon className="w-5 h-5" />
-                {elapsedMs > 0 ? "Resume" : "Start"}
+                <PlayIcon className={`w-5 h-5 ${isPaused ? "hidden sm:block" : ""}`} />
+                {isPaused ? "Resume" : "Start"}
               </button>
             )}
           </div>
@@ -348,6 +412,45 @@ const Match = () => {
             <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded-lg text-sm font-semibold text-accent hover:bg-ink-800">
               Done
             </button>
+          </div>
+        )}
+        {pendingTag && (
+          <div className="bg-amber-400/10 border-t border-amber-400/40">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div role="status" className="flex items-center gap-2 min-w-0 flex-1 font-bold">
+                <span className="text-amber-300 shrink-0">{isPaused ? "Clock is paused" : "Clock not started"}</span>
+                <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: pendingTag.color }} />
+                <span className="truncate uppercase">{pendingTag.name}</span>
+              </div>
+              <div className="flex flex-wrap gap-2 text-sm font-bold">
+                <button
+                  onClick={() => {
+                    startTimer();
+                    recordTag(pendingTag);
+                  }}
+                  className="flex-auto h-12 px-3 rounded-xl bg-accent text-ink-950 hover:brightness-110"
+                >
+                  {isPaused ? "Resume & tag" : "Start & tag"}
+                </button>
+                {isPaused && (
+                  <button
+                    onClick={() => {
+                      setPendingTag(null);
+                      recordTag(pendingTag);
+                    }}
+                    className="flex-auto h-12 px-3 rounded-xl bg-ink-800 border border-amber-400 text-amber-300 tabular-nums"
+                  >
+                    Tag at {formatTime(elapsedMs)}
+                  </button>
+                )}
+                <button
+                  onClick={() => setPendingTag(null)}
+                  className="flex-auto h-12 px-3 rounded-xl bg-ink-800 border border-ink-600 text-ink-200 hover:bg-ink-700"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -552,10 +655,7 @@ const Match = () => {
             <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: toast.color }} />
             <div className="flex-1 min-w-0">
               <div className="font-bold truncate">{toast.title}</div>
-              <div className="text-sm text-ink-400 tabular-nums">
-                {toast.detail}
-                {toast.warn && <span className="text-amber-400"> · {toast.warn}</span>}
-              </div>
+              <div className="text-sm text-ink-400 tabular-nums">{toast.detail}</div>
             </div>
             {toast.undo && (
               <button
