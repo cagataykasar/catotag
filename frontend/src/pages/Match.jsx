@@ -13,8 +13,9 @@ import {
 import { DEFAULT_LAYOUT, LAYOUT_KEY, gridArea, normalizeLayout, resolveLayout } from "../lib/layout";
 import { MATCH_KEY, newMatchId } from "../lib/sync";
 import { STORAGE_EVENT } from "../lib/useStoredState";
-import { alignToVideo, buildFileName, exportXml } from "../lib/xml";
-import { inputClass } from "../components/ui";
+import MatchExportSheet from "../components/MatchExportSheet";
+import MatchRuler, { tapSecond, timeRange } from "../components/MatchRuler";
+import { sectionTitleClass } from "../components/ui";
 import { DownloadIcon, PauseIcon, PlayIcon, ResetIcon, XIcon } from "../components/Icons";
 
 const LOG_PREVIEW = 8;
@@ -49,7 +50,18 @@ const parseDuration = (text, bareUnit) => {
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) * bareUnit : null;
 };
 
-const timeRange = (inst) => `${formatTime(inst.start * 1000)} – ${formatTime(inst.end * 1000)}`;
+// The shared brightness heuristic can pick white on saturated midtones. Check the
+// smaller window text against WCAG relative luminance as well as the key label.
+const keyTextColor = (color) => {
+  const preferred = getTextColor(color);
+  if (preferred !== "#ffffff") return preferred;
+  const [r, g, b] = [1, 3, 5].map((start) => {
+    const c = parseInt(color.slice(start, start + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= 4.5 ? preferred : "#000000";
+};
 
 const Match = () => {
   const [saved] = useState(loadMatch);
@@ -65,6 +77,7 @@ const Match = () => {
   // Seconds the camera started before the clock (negative: after); applied to the exported XML only
   const [videoOffset, setVideoOffset] = useState(saved?.videoOffset || 0);
   const [offsetText, setOffsetText] = useState(() => (saved?.videoOffset ? formatTime(Math.abs(saved.videoOffset) * 1000) : ""));
+  const [showExport, setShowExport] = useState(false);
   const [showClockAdjust, setShowClockAdjust] = useState(false);
   const [clockText, setClockText] = useState("");
   const [restored, setRestored] = useState(
@@ -156,6 +169,7 @@ const Match = () => {
     setVideoOffset(0);
     setOffsetText("");
     setRestored(false);
+    setShowExport(false);
     setToast(null);
   };
 
@@ -262,6 +276,7 @@ const Match = () => {
       color: tag.color,
       group: tag.group || 1,
       tagName: tag.name, // Store original name for display
+      tapAt: nowSec,
       start,
       end,
       label: { group: "Event", text: code },
@@ -296,27 +311,14 @@ const Match = () => {
     });
   };
 
-  const handleDownloadXml = () => exportXml(instances, teamA, teamB, undefined, videoOffset);
-
   const updateOffset = (text, sign) => {
     setOffsetText(text);
     const sec = parseDuration(text, 1);
-    setVideoOffset(sec === null ? 0 : sign * sec);
+    setVideoOffset(sign * (sec ?? 0));
   };
-  const offsetSign = videoOffset < 0 ? -1 : 1;
-  const aligned = alignToVideo(instances, videoOffset);
-  const droppedClips = instances.length - aligned.length;
-  const firstClip = instances[0];
 
   // Tag buttons placed on the grid designed in the Tags page
   const buttons = resolveLayout(tagTypes, layout.cols);
-
-  // Timeline calculations with dynamic duration
-  const nowSec = elapsedMs / 1000;
-  const maxEndSeen = Math.max(...instances.map((i) => i.end || 0), 0);
-  const totalDuration = Math.max(nowSec + 5, maxEndSeen + 2, 30);
-  const pct = (sec) => `${Math.min(100, Math.max(0, (sec / totalDuration) * 100))}%`;
-  const timelineGroups = [...new Set(instances.map((i) => i.group || 1))].sort((a, b) => a - b);
 
   const newestFirst = [...instances].reverse();
   const visibleLog = showAllLog ? newestFirst : newestFirst.slice(0, LOG_PREVIEW);
@@ -325,49 +327,44 @@ const Match = () => {
     <div>
       {/* Sticky scoreboard bar */}
       <div
-        className="sticky top-0 md:top-14 z-20 bg-ink-950/95 backdrop-blur border-b border-ink-800"
+        className="sticky top-0 md:top-14 z-20 bg-ink-950 border-b border-ink-700"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-2 sm:gap-3">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
-            {!isPaused && (
-              <span
-                className={`w-3 h-3 rounded-full shrink-0 ${isRunning ? "bg-live animate-pulse" : "bg-ink-600"}`}
-                title={isRunning ? "Running" : "Stopped"}
-              />
-            )}
-            <button
-              onClick={() => setShowClockAdjust((v) => !v)}
-              aria-expanded={showClockAdjust}
-              title="Adjust clock"
-              className={`font-extrabold tabular-nums tracking-tight leading-none theme-glow sm:text-6xl rounded-lg hover:bg-ink-800/60 transition ${
-                isPaused ? "text-4xl" : "text-[11vw] min-[400px]:text-5xl"
+        <div className={`h-[3px] ${isRunning ? "bg-live" : isPaused ? "bg-paused" : "bg-ink-700"}`} />
+        <div className="max-w-5xl mx-auto px-4 h-20 md:h-24 flex items-center gap-2 sm:gap-3">
+          {(isRunning || isPaused) && (
+            <span
+              className={`w-12 sm:w-16 shrink-0 py-1 text-center font-display font-bold text-xs sm:text-sm tracking-wider text-on-accent [[data-theme=daylight]_&]:text-ink-900 ${
+                isRunning ? "bg-live" : "bg-paused"
               }`}
             >
-              {formatTime(elapsedMs)}
-            </button>
-            {isPaused && (
-              <span className="rounded-lg bg-amber-400/15 px-1.5 py-1 text-xs font-extrabold tracking-wide text-amber-300 motion-safe:animate-pulse">
-                PAUSED
-              </span>
-            )}
-          </div>
+              {isRunning ? "LIVE" : "PAUSED"}
+            </span>
+          )}
+          <button
+            onClick={() => setShowClockAdjust((v) => !v)}
+            aria-expanded={showClockAdjust}
+            title="Adjust clock"
+            className={`h-16 md:h-[72px] font-display font-bold tracking-tight leading-none theme-glow rounded hover:bg-ink-800 ${
+              elapsedMs >= 100 * 60 * 1000 ? "text-[clamp(34px,calc(40vw-94px),64px)]" : "text-[clamp(40px,calc(45vw-104px),64px)]"
+            } md:text-7xl`}
+          >
+            {formatTime(elapsedMs)}
+          </button>
           <div className="ml-auto flex gap-2 shrink-0">
             <button
               onClick={handleConfirmResetTimer}
               disabled={elapsedMs === 0}
               aria-label="Reset timer"
-              className="w-12 h-12 grid place-items-center rounded-xl bg-ink-800 border border-ink-700 text-ink-200 hover:bg-ink-700 disabled:opacity-40 transition"
+              className="w-12 h-12 grid place-items-center rounded border border-ink-600 text-ink-200 hover:bg-ink-800 disabled:opacity-40"
             >
               <ResetIcon className="w-5 h-5" />
             </button>
             {isRunning ? (
               <button
                 onClick={handlePauseClick}
-                className={`h-12 w-28 sm:w-36 flex items-center justify-center gap-2 rounded-xl font-bold transition touch-manipulation ${
-                  pauseUntil
-                    ? "border-2 border-amber-400 text-amber-300 text-sm sm:text-base"
-                    : "bg-amber-400 text-on-accent hover:bg-amber-300"
+                className={`h-12 w-[88px] sm:w-32 flex items-center justify-center gap-1 rounded font-display font-bold uppercase tracking-wide touch-manipulation border border-paused text-paused hover:bg-paused/10 ${
+                  pauseUntil ? "text-sm sm:text-lg bg-paused/10" : "text-lg"
                 }`}
               >
                 {!pauseUntil && <PauseIcon className="w-5 h-5" />}
@@ -376,9 +373,9 @@ const Match = () => {
             ) : (
               <button
                 onClick={startTimer}
-                className="h-12 px-3 sm:px-5 flex items-center gap-2 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 transition"
+                className="h-12 w-[88px] sm:w-32 flex items-center justify-center gap-1 rounded bg-accent text-on-accent font-display font-bold text-lg uppercase tracking-wide hover:brightness-105 active:brightness-95"
               >
-                <PlayIcon className={`w-5 h-5 ${isPaused ? "hidden sm:block" : ""}`} />
+                <PlayIcon className="w-5 h-5" />
                 {isPaused ? "Resume" : "Start"}
               </button>
             )}
@@ -386,16 +383,18 @@ const Match = () => {
         </div>
         {showClockAdjust && (
           <div className="max-w-5xl mx-auto px-4 pb-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-ink-400 mr-1">Adjust clock</span>
-            {[-10, -1, 1, 10].map((d) => (
-              <button
-                key={d}
-                onClick={() => nudgeClock(d * 1000)}
-                className="h-10 min-w-[52px] px-2 rounded-lg bg-ink-800 border border-ink-700 font-bold tabular-nums hover:bg-ink-700"
-              >
-                {d > 0 ? `+${d}s` : `${d}s`}
-              </button>
-            ))}
+            <span className={sectionTitleClass}>Adjust clock</span>
+            <div className="ml-auto sm:ml-0 flex gap-1.5">
+              {[-10, -1, 1, 10].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => nudgeClock(d * 1000)}
+                  className="h-10 w-11 rounded border border-ink-600 text-sm font-semibold hover:bg-ink-800"
+                >
+                  {d > 0 ? `+${d}s` : `${d}s`}
+                </button>
+              ))}
+            </div>
             <form onSubmit={handleSetClock} className="flex items-center gap-1.5">
               <input
                 value={clockText}
@@ -403,32 +402,32 @@ const Match = () => {
                 placeholder="mm:ss"
                 inputMode="numeric"
                 aria-label="Set clock to"
-                className="w-20 h-10 px-2 rounded-lg bg-ink-800 border border-ink-600 text-center tabular-nums placeholder-ink-400 focus:outline-none focus:border-accent"
+                className="w-20 h-10 px-2 rounded bg-ink-900 border border-ink-600 text-center placeholder-ink-400 focus:outline-none focus:border-accent"
               />
-              <button type="submit" disabled={parseDuration(clockText, 60) === null} className="h-10 px-3 rounded-lg bg-ink-700 font-bold hover:bg-ink-600 disabled:opacity-40">
+              <button type="submit" disabled={parseDuration(clockText, 60) === null} className="h-10 px-3 rounded border border-ink-600 font-semibold hover:bg-ink-800 disabled:opacity-40">
                 Set
               </button>
             </form>
-            <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded-lg text-sm font-semibold text-accent-text hover:bg-ink-800">
+            <button onClick={() => setShowClockAdjust(false)} className="ml-auto h-10 px-3 rounded text-sm font-semibold text-accent-text hover:bg-ink-800">
               Done
             </button>
           </div>
         )}
         {pendingTag && (
-          <div className="bg-amber-400/10 border-t border-amber-400/40">
-            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2">
-              <div role="status" className="flex items-center gap-2 min-w-0 flex-1 font-bold">
-                <span className="text-amber-300 shrink-0">{isPaused ? "Clock is paused" : "Clock not started"}</span>
-                <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: pendingTag.color }} />
-                <span className="truncate uppercase">{pendingTag.name}</span>
+          <div className="bg-paused/10 border-y border-paused/40 text-paused">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center gap-2">
+              <div role="status" className="flex items-center gap-2 min-w-0 flex-1 font-semibold">
+                <span className="shrink-0">{isPaused ? "Clock is paused" : "Clock not started"}</span>
+                <span className="w-2.5 h-2.5 shrink-0" style={{ backgroundColor: pendingTag.color }} />
+                <span className="truncate font-display text-lg uppercase">{pendingTag.name}</span>
               </div>
-              <div className="flex flex-wrap gap-2 text-sm font-bold">
+              <div className="flex flex-wrap gap-2 text-sm font-semibold">
                 <button
                   onClick={() => {
                     startTimer();
                     recordTag(pendingTag);
                   }}
-                  className="flex-auto h-12 px-3 rounded-xl bg-accent text-on-accent hover:brightness-110"
+                  className="flex-auto h-12 px-2 rounded bg-accent text-on-accent font-display font-bold uppercase text-lg hover:brightness-105"
                 >
                   {isPaused ? "Resume & tag" : "Start & tag"}
                 </button>
@@ -438,14 +437,14 @@ const Match = () => {
                       setPendingTag(null);
                       recordTag(pendingTag);
                     }}
-                    className="flex-auto h-12 px-3 rounded-xl bg-ink-800 border border-amber-400 text-amber-300 tabular-nums"
+                    className="flex-auto h-12 px-2 rounded border border-paused hover:bg-paused/10"
                   >
                     Tag at {formatTime(elapsedMs)}
                   </button>
                 )}
                 <button
                   onClick={() => setPendingTag(null)}
-                  className="flex-auto h-12 px-3 rounded-xl bg-ink-800 border border-ink-600 text-ink-200 hover:bg-ink-700"
+                  className="flex-auto h-12 px-2 rounded hover:bg-paused/10"
                 >
                   Cancel
                 </button>
@@ -455,206 +454,145 @@ const Match = () => {
         )}
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 py-4 space-y-6">
-        {restored && (
-          <div className="flex items-center justify-between gap-3 flex-wrap rounded-2xl bg-accent/10 border border-accent/30 px-4 py-3 text-sm">
-            <span>
-              Previous match restored · {instances.length} tags · {formatTime(elapsedMs)}
-            </span>
-            <div className="flex gap-2">
-              <button onClick={() => setRestored(false)} className="px-3 py-1.5 rounded-lg bg-ink-700 hover:bg-ink-600 font-semibold">
-                Continue
-              </button>
-              <button onClick={handleNewMatch} className="px-3 py-1.5 rounded-lg text-red-300 hover:bg-red-500/20 font-semibold">
-                New match
-              </button>
-            </div>
+      {restored && (
+        <div className="border-b border-ink-700">
+          <div className="max-w-5xl mx-auto px-4 h-10 flex items-center gap-1 whitespace-nowrap text-[11px] sm:text-sm text-ink-400">
+            <span>Restored ·</span>
+            {(teamA || teamB) && (
+              <span className="min-w-0 truncate font-semibold text-ink-200">{teamA || "Home"} – {teamB || "Away"}</span>
+            )}
+            <span className="shrink-0">{(teamA || teamB) && "· "}{instances.length} {instances.length === 1 ? "tag" : "tags"}</span>
+            <button onClick={() => setRestored(false)} className="ml-auto shrink-0 h-10 px-1 font-semibold text-accent-text hover:bg-ink-800">
+              Continue
+            </button>
+            <button onClick={handleNewMatch} className="shrink-0 h-10 pl-1 font-semibold text-live hover:bg-live/10">
+              New match
+            </button>
           </div>
-        )}
+        </div>
+      )}
+      <div className="max-w-5xl mx-auto px-4 py-4 space-y-4">
         {saveFailed && (
-          <div className="rounded-2xl bg-red-500/15 border border-red-400/40 px-4 py-3 text-sm text-red-200">
+          <div role="alert" className="border-y border-live/40 py-3 text-sm text-live">
             Autosave failed (storage full or private mode). Export your XML regularly.
           </div>
         )}
 
         {/* Tag buttons */}
         {tagTypes.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-ink-600 px-6 py-12 text-center">
-            <p className="text-lg font-bold">No tags yet</p>
+          <div className="py-10 text-center">
+            <p className="font-display text-2xl font-bold uppercase">No tags yet</p>
             <p className="text-ink-400 mt-1">Add tags like “Goal” or “Offside” in the Tags tab.</p>
           </div>
         ) : (
           <div
-            className="grid gap-2 sm:gap-3 auto-rows-[76px] sm:auto-rows-[92px]"
-            style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}
+            className={`grid sm:gap-3 auto-rows-[76px] sm:auto-rows-[92px] overflow-x-auto ${layout.cols >= 6 ? "gap-1" : "gap-2"}`}
+            style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(44px, 1fr))` }}
           >
             {buttons.map((item) => {
               const { tag: t } = item;
               const { pre, post } = clipWindow(t, defaults);
-              const flashing = flash.name === t.name;
-              const big = item.w * item.h >= 4;
+              const big = item.w >= 2 && item.h >= 2;
+              const color = keyTextColor(t.color);
               return (
                 <button
-                  key={flashing ? `${t.name}-${flash.n}` : t.name}
+                  key={t.name}
                   onClick={() => handleTagClick(t)}
-                  className={`touch-manipulation select-none min-w-0 rounded-2xl px-2 py-2 flex flex-col items-center justify-center text-center shadow-lg shadow-black/40 active:scale-[0.96] transition-transform ${
-                    flashing ? "animate-flash" : ""
+                  className={`relative touch-manipulation select-none min-w-0 rounded-md py-2 flex flex-col-reverse justify-between text-left overflow-hidden focus-visible:outline-offset-[-3px] motion-safe:active:scale-[0.97] motion-safe:transition-transform motion-safe:duration-[80ms] ${
+                    layout.cols >= 5 ? "px-1 sm:px-2" : "px-2"
                   }`}
-                  style={{ ...gridArea(item), backgroundColor: t.color, color: getTextColor(t.color) }}
+                  style={{
+                    ...gridArea(item),
+                    backgroundColor: t.color,
+                    color,
+                    boxShadow: `inset 0 0 0 1px rgb(${color === "#ffffff" ? "255 255 255" : "0 0 0"} / .14)`,
+                  }}
                 >
-                  <span
-                    className={`font-extrabold uppercase leading-tight tracking-wide break-words line-clamp-3 ${
-                      big ? "text-xl sm:text-3xl" : layout.cols >= 5 ? "text-xs sm:text-base" : "text-sm sm:text-lg"
-                    }`}
-                  >
+                  <span className={`w-full font-display font-bold uppercase leading-none break-words line-clamp-2 ${big ? "text-[28px] sm:text-4xl" : "text-lg"}`}>
                     {t.name}
                   </span>
-                  <span className="mt-1 text-[10px] sm:text-[11px] font-semibold opacity-70 tabular-nums">
-                    −{pre}s / +{post}s
+                  <span className="self-end text-[10px] sm:text-xs font-semibold tabular-nums leading-tight text-right">
+                    −{pre} +{post}
                   </span>
+                  {flash.name === t.name && (
+                    <span key={flash.n} className="absolute inset-0 rounded-md pointer-events-none motion-safe:animate-flash" />
+                  )}
                 </button>
               );
             })}
           </div>
         )}
 
-        {/* Tagged moments */}
-        <section className="rounded-2xl bg-ink-900 border border-ink-700">
-          <div className="flex items-center justify-between px-4 pt-4 pb-3">
-            <h2 className="text-lg font-bold">
-              Tagged moments <span className="text-ink-400 font-semibold tabular-nums">{instances.length}</span>
-            </h2>
-            {instances.length > LOG_PREVIEW && (
-              <button onClick={() => setShowAllLog((v) => !v)} className="text-sm font-semibold text-accent-text">
-                {showAllLog ? "Show less" : `Show all ${instances.length}`}
-              </button>
-            )}
+        <section className="border-t border-ink-700">
+          <div className="flex items-center gap-2">
+            <h2 className={sectionTitleClass}>Match report</h2>
+            <span className="font-display font-bold text-lg">{instances.length}</span>
+            <button
+              onClick={() => setShowExport(true)}
+              aria-haspopup="dialog"
+              className="ml-auto h-11 flex items-center gap-2 px-2 -mr-2 rounded text-accent-text font-display font-semibold uppercase tracking-wider hover:bg-ink-800"
+            >
+              <DownloadIcon className="w-4 h-4" />
+              Export XML
+            </button>
           </div>
-
           {instances.length === 0 ? (
-            <p className="px-4 pb-4 text-sm text-ink-400">Tap a tag while the clock runs. Moments show up here.</p>
+            <p className="text-sm text-ink-400">Tap a tag while the clock runs. Moments show up here.</p>
           ) : (
             <>
-              <div className="px-4 pb-3 space-y-1.5" aria-hidden="true">
-                {timelineGroups.map((group) => (
-                  <div key={group} className="flex items-center gap-2">
-                    <span className="w-6 text-[10px] font-bold text-ink-400">G{group}</span>
-                    <div className="relative flex-1 h-3 rounded-full bg-ink-800 overflow-hidden">
-                      {instances
-                        .filter((i) => (i.group || 1) === group)
-                        .map((inst) => (
-                          <div
-                            key={inst.uid}
-                            className="absolute inset-y-0 rounded-full opacity-90"
-                            style={{
-                              left: pct(inst.start),
-                              width: `calc(${pct(inst.end)} - ${pct(inst.start)})`,
-                              backgroundColor: inst.color,
-                            }}
-                            title={`${inst.code} ${timeRange(inst)}`}
-                          />
-                        ))}
-                      <div className="absolute inset-y-0 w-0.5 bg-fg/80" style={{ left: pct(nowSec) }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <ol className="border-t border-ink-800 divide-y divide-ink-800">
+              <MatchRuler instances={instances} elapsedMs={elapsedMs} />
+              <ol className="border-y border-ink-700 divide-y divide-ink-700">
                 {visibleLog.map((inst) => (
-                  <li key={inst.uid} className="flex items-center gap-3 pl-4 pr-2 py-2">
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: inst.color }} />
-                    <span className="flex-1 min-w-0 truncate font-semibold">{inst.code}</span>
-                    <span className="text-sm text-ink-400 tabular-nums">{timeRange(inst)}</span>
+                  <li key={inst.uid} className="flex items-center gap-2 sm:gap-3">
+                    <span className="min-w-8 font-display font-bold text-xl">{Math.floor(tapSecond(inst) / 60) + 1}'</span>
+                    <span className="w-2.5 h-2.5 shrink-0" style={{ backgroundColor: inst.color }} />
+                    <span className="flex-1 min-w-0 truncate font-display font-bold text-lg uppercase">{inst.code}</span>
+                    <span className="text-xs sm:text-sm text-ink-400 tabular-nums">{timeRange(inst)}</span>
                     <button
                       onClick={() => handleDelete(inst)}
                       aria-label={`Delete ${inst.code}`}
-                      className="w-10 h-10 grid place-items-center rounded-lg text-ink-400 hover:text-red-300 hover:bg-red-500/10"
+                      className="w-11 h-11 -mr-3 grid place-items-center rounded text-ink-400 hover:text-live hover:bg-live/10"
                     >
                       <XIcon className="w-4 h-4" />
                     </button>
                   </li>
                 ))}
               </ol>
+              {instances.length > LOG_PREVIEW && (
+                <button onClick={() => setShowAllLog((v) => !v)} className="h-11 w-full text-sm font-semibold text-accent-text hover:bg-ink-800">
+                  {showAllLog ? "Show less" : `Show all ${instances.length}`}
+                </button>
+              )}
             </>
           )}
         </section>
-
-        {/* Export */}
-        <section className="rounded-2xl bg-ink-900 border border-ink-700 p-4 sm:p-5 space-y-3">
-          <h2 className="text-lg font-bold">Export</h2>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input placeholder="Home team" value={teamA} onChange={(e) => setTeamA(e.target.value)} className={inputClass} />
-            <input placeholder="Away team" value={teamB} onChange={(e) => setTeamB(e.target.value)} className={inputClass} />
-          </div>
-          {/* Video alignment: XML times are relative to the clock, the editor uses the recording */}
-          <div className="rounded-xl bg-ink-800/60 border border-ink-700 p-3 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold">Camera started</span>
-              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-ink-950">
-                {[
-                  [1, "before"],
-                  [-1, "after"],
-                ].map(([sign, label]) => (
-                  <button
-                    key={label}
-                    onClick={() => updateOffset(offsetText, sign)}
-                    className={`h-8 px-3 rounded-md text-sm font-semibold ${offsetSign === sign ? "bg-ink-600 text-fg" : "text-ink-400"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="font-semibold">the clock by</span>
-              <input
-                value={offsetText}
-                onChange={(e) => updateOffset(e.target.value, offsetSign)}
-                placeholder="0:00"
-                inputMode="numeric"
-                aria-label="Video offset (m:ss or seconds)"
-                className="w-20 h-8 px-2 rounded-lg bg-ink-950 border border-ink-600 text-center tabular-nums placeholder-ink-400 focus:outline-none focus:border-accent"
-              />
-            </div>
-            <p className="text-xs text-ink-400">
-              {videoOffset === 0
-                ? "Leave at 0:00 if you started the clock and the recording together."
-                : firstClip
-                ? `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s: first clip ${formatTime(firstClip.start * 1000)} → ${formatTime(Math.max(0, firstClip.start + videoOffset) * 1000)} in the video.`
-                : `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s in the exported XML.`}
-              {droppedClips > 0 && (
-                <span className="text-amber-400"> {droppedClips} clip{droppedClips > 1 ? "s" : ""} end before the recording starts and will be left out.</span>
-              )}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              onClick={handleDownloadXml}
-              disabled={aligned.length === 0}
-              className="w-full sm:flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-accent text-on-accent font-bold hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition"
-            >
-              <DownloadIcon className="w-5 h-5" />
-              Download XML ({aligned.length} tags)
-            </button>
-            <button
-              onClick={handleNewMatch}
-              className="h-12 px-5 rounded-xl border border-ink-600 text-ink-200 font-semibold hover:bg-ink-800 transition"
-            >
-              New match
-            </button>
-          </div>
-          <p className="text-xs text-ink-400 break-all">{buildFileName(teamA, teamB)}</p>
-        </section>
       </div>
+
+      {showExport && (
+        <MatchExportSheet
+          instances={instances}
+          teamA={teamA}
+          setTeamA={setTeamA}
+          teamB={teamB}
+          setTeamB={setTeamB}
+          videoOffset={videoOffset}
+          offsetText={offsetText}
+          updateOffset={updateOffset}
+          onNewMatch={handleNewMatch}
+          onDismiss={() => setShowExport(false)}
+        />
+      )}
 
       {/* Tap confirmation / undo toast */}
       {toast && (
         <div className="toast-offset fixed inset-x-0 z-40 px-4 flex justify-center pointer-events-none" role="status">
           <div
             key={toast.id}
-            className="pointer-events-auto animate-toast-in w-full max-w-md flex items-center gap-3 rounded-2xl bg-ink-800 border border-ink-600 shadow-2xl shadow-black/60 pl-4 pr-2 py-2.5"
+            className="pointer-events-auto motion-safe:animate-toast-in w-full max-w-md flex items-center gap-3 rounded bg-ink-900 border border-ink-600 pl-4 pr-2 py-2"
           >
-            <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: toast.color }} />
+            <span className="w-2.5 h-2.5 shrink-0" style={{ backgroundColor: toast.color }} />
             <div className="flex-1 min-w-0">
-              <div className="font-bold truncate">{toast.title}</div>
+              <div className="font-display text-lg leading-tight font-bold uppercase truncate">{toast.title}</div>
               <div className="text-sm text-ink-400 tabular-nums">{toast.detail}</div>
             </div>
             {toast.undo && (
@@ -663,7 +601,7 @@ const Match = () => {
                   toast.undo();
                   setToast(null);
                 }}
-                className="h-10 px-3 rounded-lg font-bold text-accent-text hover:bg-ink-700"
+                className="h-11 px-3 rounded font-semibold uppercase text-accent-text hover:bg-ink-800"
               >
                 Undo
               </button>

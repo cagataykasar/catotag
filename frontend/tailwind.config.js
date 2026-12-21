@@ -34,8 +34,12 @@ module.exports = {
       },
       keyframes: {
         flash: {
-          "0%": { boxShadow: "0 0 0 0 rgba(255,255,255,0.85)" },
-          "100%": { boxShadow: "0 0 0 16px rgba(255,255,255,0)" },
+          "0%": { boxShadow: "inset 0 0 0 4px currentColor" },
+          "100%": { boxShadow: "inset 0 0 0 0 transparent" },
+        },
+        "sheet-in": {
+          "0%": { transform: "translateY(100%)" },
+          "100%": { transform: "translateY(0)" },
         },
         "toast-in": {
           "0%": { opacity: "0", transform: "translateY(8px)" },
@@ -43,7 +47,8 @@ module.exports = {
         },
       },
       animation: {
-        flash: "flash 0.45s ease-out",
+        flash: "flash 0.18s ease-out",
+        "sheet-in": "sheet-in 0.2s ease-out",
         "toast-in": "toast-in 0.15s ease-out",
       },
     },
