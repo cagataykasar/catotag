@@ -20,10 +20,10 @@ const PAGES = [
 
 // Small sync indicator next to the Account tab (only while signed in)
 const SYNC_DOT = {
-  syncing: "bg-amber-400",
-  offline: "bg-amber-400",
-  error: "bg-red-400",
-  synced: "bg-emerald-400",
+  syncing: "bg-paused",
+  offline: "bg-paused",
+  error: "bg-live",
+  synced: "bg-accent-text",
 };
 
 function App() {
