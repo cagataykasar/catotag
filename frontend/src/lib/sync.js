@@ -3,16 +3,17 @@ import { ApiError, api } from "./api";
 import { STORAGE_EVENT, readStored, writeStored } from "./useStoredState";
 import { DEFAULTS_KEY, PRESETS_KEY, TAGS_KEY } from "./tags";
 import { LAYOUT_KEY } from "./layout";
+import { SQUAD_KEY } from "./squad";
 import { ARCHIVE_KEY, archiveFields, normalizeEntry, readArchive, writeArchive } from "./archive";
 
 // Offline-first cloud backup. localStorage stays the source of truth on the device;
 // changes are uploaded in the background whenever a user is signed in and online.
 
 export const MATCH_KEY = "catotag.match";
-// { user, settingsVersion, settingsDirty, matchDirty, archiveDirty: [ids], archiveDeleted: [ids] }
+// archiveUpdatedAt maps match ids to server timestamps, independent of the device's clock.
 const META_KEY = "catotag.syncMeta";
 
-const SETTINGS_FIELDS = { tags: TAGS_KEY, layout: LAYOUT_KEY, defaults: DEFAULTS_KEY, presets: PRESETS_KEY };
+const SETTINGS_FIELDS = { tags: TAGS_KEY, layout: LAYOUT_KEY, defaults: DEFAULTS_KEY, presets: PRESETS_KEY, squad: SQUAD_KEY };
 const SETTINGS_KEYS = Object.values(SETTINGS_FIELDS);
 const SETTINGS_DELAY_MS = 1500;
 const MATCH_DELAY_MS = 3000;
@@ -25,7 +26,12 @@ const withId = (list, id) => [...withoutId(list, id), id];
 
 const readSettings = () =>
   Object.fromEntries(Object.entries(SETTINGS_FIELDS).map(([field, key]) => [field, readStored(key, null)]));
-const isEmptySettings = (s) => !(s.tags && s.tags.length) && !(s.presets && s.presets.length);
+const hasTags = (s) => !!(s.tags?.length || s.presets?.length);
+const isEmptySettings = (s) => !hasTags(s) && !s.squad?.length;
+const sameSettings = (local, cloud) =>
+  Object.keys(SETTINGS_FIELDS).every((field) =>
+    field === "squad" ? same(local.squad ?? [], cloud.squad ?? []) : same(local[field], cloud[field] ?? null)
+  );
 
 const readMeta = () => readStored(META_KEY, null) || {};
 const writeMeta = (patch) => {
@@ -46,7 +52,7 @@ export const newMatchId = () => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-function createEngine(report) {
+export function createEngine(report) {
   let user = null;
   let applying = false; // ignore storage events caused by applying cloud data
   let queue = Promise.resolve();
@@ -67,16 +73,18 @@ function createEngine(report) {
   };
 
   async function syncSettings(retried = false) {
+    const remote = await api("/sync/settings");
     const meta = readMeta();
     const local = readSettings();
-    const remote = await api("/sync/settings");
+    const cloud = remote?.data || {};
+    const addSquad = cloud.squad === undefined && !!local.squad?.length;
     const remoteVersion = remote?.version ?? 0;
 
-    const push = async (baseVersion) => {
+    const push = async (baseVersion, data = local) => {
       try {
-        const res = await api("/sync/settings", { method: "PUT", body: { data: local, base_version: baseVersion } });
+        const res = await api("/sync/settings", { method: "PUT", body: { data, base_version: baseVersion } });
         // Edits made during the upload stay dirty and go up next round
-        writeMeta({ settingsVersion: res.version, settingsDirty: !same(readSettings(), local) });
+        writeMeta({ settingsVersion: res.version, settingsDirty: !same(readSettings(), data) });
       } catch (err) {
         if (err instanceof ApiError && err.status === 409 && !retried) return syncSettings(true);
         throw err;
@@ -85,19 +93,22 @@ function createEngine(report) {
     const applyRemote = () => {
       applying = true;
       try {
-        for (const [field, key] of Object.entries(SETTINGS_FIELDS)) writeStored(key, remote.data?.[field] ?? undefined);
+        for (const [field, key] of Object.entries(SETTINGS_FIELDS)) {
+          if (field === "squad" && cloud.squad === undefined) continue;
+          if (!writeStored(key, cloud[field] ?? undefined)) throw new Error("Could not save account settings on this device.");
+        }
       } finally {
         applying = false;
       }
-      writeMeta({ settingsVersion: remote.version, settingsDirty: false });
+      writeMeta({ settingsVersion: remote.version, settingsDirty: addSquad });
+      if (addSquad) return push(remote.version, readSettings());
     };
 
     if (!remote) return isEmptySettings(local) ? undefined : push(0);
-    const remoteEmpty = isEmptySettings(remote.data || {});
     if (meta.settingsVersion === remoteVersion) {
-      if (!meta.settingsDirty) return undefined;
+      if (!meta.settingsDirty && !addSquad) return undefined;
       // Safety net: never wipe the account's tags without asking
-      if (isEmptySettings(local) && !remoteEmpty &&
+      if (!hasTags(local) && hasTags(cloud) &&
           !window.confirm("This device has no tags. Remove all tags and presets from your account too?\n\nCancel: restore them from your account")) {
         return applyRemote();
       }
@@ -105,14 +116,19 @@ function createEngine(report) {
     }
 
     // The account changed since this device last synced, or this device never synced
-    if (same(local, remote.data)) return writeMeta({ settingsVersion: remote.version, settingsDirty: false });
-    if (remoteEmpty) return push(remote.version);
-    if (meta.settingsVersion !== undefined && !meta.settingsDirty) return applyRemote();
-    if (meta.settingsVersion === undefined && isEmptySettings(local)) return applyRemote();
+    if (sameSettings(local, addSquad ? { ...cloud, squad: local.squad } : cloud)) {
+      if (addSquad) return push(remote.version);
+      return writeMeta({ settingsVersion: remote.version, settingsDirty: false });
+    }
+    const clean = meta.settingsVersion !== undefined && !meta.settingsDirty;
+    // Preserve the empty-account safety net, but honor explicit squad clears on synced devices.
+    if (isEmptySettings(cloud) && (!clean || cloud.squad === undefined)) return push(remote.version);
+    if (clean) return applyRemote();
+    if (meta.settingsVersion === undefined && (isEmptySettings(local) || (addSquad && !hasTags(local)))) return applyRemote();
     const useRemote = window.confirm(
       meta.settingsVersion === undefined
-        ? "Your account already has tags and a layout saved.\n\nOK: use the account's tags on this device\nCancel: replace them with this device's tags"
-        : "Your tags were also changed on another device.\n\nOK: use the other device's version\nCancel: keep this device's version"
+        ? "Your account already has settings saved.\n\nOK: use account settings, including tags and squad\nCancel: replace them with this device's settings"
+        : "Your settings also changed on another device.\n\nOK: use the other device's tags, layout and squad\nCancel: keep this device's settings"
     );
     return useRemote ? applyRemote() : push(remote.version);
   }
@@ -144,22 +160,28 @@ function createEngine(report) {
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }
-      writeMeta({ archiveDeleted: withoutId(readMeta().archiveDeleted, id) });
+      const { archiveDeleted, archiveUpdatedAt = {} } = readMeta();
+      delete archiveUpdatedAt[id];
+      writeMeta({ archiveDeleted: withoutId(archiveDeleted, id), archiveUpdatedAt });
       uploaded = true;
     }
 
     for (const id of readMeta().archiveDirty || []) {
       const entry = readArchive().find((e) => e.id === id);
+      let updatedAt;
       if (entry) {
         // The match still open on the Match page may have newer tags than the archived snapshot
         const current = readStored(MATCH_KEY, null);
         const data = current?.id === id ? withArchive(current) : entry;
-        await api(`/sync/matches/${id}`, { method: "PUT", body: { data } });
+        const summary = await api(`/sync/matches/${id}`, { method: "PUT", body: { data } });
+        if (data === entry) updatedAt = summary.updated_at;
         uploaded = true;
       }
       // Edits made during the upload stay dirty and go up next round
       if (!entry || same(readArchive().find((e) => e.id === id), entry)) {
-        writeMeta({ archiveDirty: withoutId(readMeta().archiveDirty, id) });
+        const { archiveDirty, archiveUpdatedAt = {} } = readMeta();
+        archiveUpdatedAt[id] = updatedAt;
+        writeMeta({ archiveDirty: withoutId(archiveDirty, id), archiveUpdatedAt });
       }
     }
     if (uploaded) report({ matchUploaded: true });
@@ -178,6 +200,7 @@ function createEngine(report) {
         s.archived &&
         !skip.has(s.match_id) &&
         (!local[s.match_id] ||
+          meta.archiveUpdatedAt?.[s.match_id] !== s.updated_at ||
           local[s.match_id].title !== s.title ||
           local[s.match_id].teamA !== s.team_a ||
           local[s.match_id].teamB !== s.team_b ||
@@ -188,17 +211,27 @@ function createEngine(report) {
     for (const s of changed) {
       const full = await api(`/sync/matches/${s.match_id}`);
       const entry = normalizeEntry({ ...(full.data || {}), id: s.match_id });
-      if (entry) incoming.push(entry);
+      if (entry) incoming.push({ entry, updatedAt: full.updated_at });
     }
     // Entries edited or deleted on this device in the meantime keep the local version
     const latest = readMeta();
-    const keepLocal = new Set([...(latest.archiveDirty || []), ...(latest.archiveDeleted || [])]);
+    const keepLocal = new Set([...(latest.archiveDirty || []), ...(latest.archiveDeleted || []), readStored(MATCH_KEY, null)?.id]);
     const merged = byId(readArchive());
-    for (const entry of incoming) if (!keepLocal.has(entry.id)) merged[entry.id] = entry;
-    for (const id of gone) if (!keepLocal.has(id)) delete merged[id];
+    const archiveUpdatedAt = latest.archiveUpdatedAt || {};
+    for (const { entry, updatedAt } of incoming) {
+      if (keepLocal.has(entry.id)) continue;
+      merged[entry.id] = entry;
+      archiveUpdatedAt[entry.id] = updatedAt;
+    }
+    for (const id of gone) {
+      if (keepLocal.has(id)) continue;
+      delete merged[id];
+      delete archiveUpdatedAt[id];
+    }
     applying = true;
     try {
-      writeArchive(Object.values(merged));
+      if (!writeArchive(Object.values(merged))) throw new Error("Could not save the archive on this device.");
+      writeMeta({ archiveUpdatedAt });
     } finally {
       applying = false;
     }
@@ -294,9 +327,10 @@ function createEngine(report) {
           matchDirty: true,
           archiveDirty: readArchive().map((e) => e.id),
           archiveDeleted: [],
+          archiveUpdatedAt: {},
         });
       }
-      syncAll();
+      return syncAll();
     },
     syncAll,
   };

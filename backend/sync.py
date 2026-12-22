@@ -63,7 +63,6 @@ def put_settings(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_active_user),
 ):
-    ensure_size(body.data, MAX_SETTINGS_BYTES)
     settings = db.get(UserSettings, user.user_id)
     current_version = settings.version if settings else 0
     if body.base_version != current_version:
@@ -71,11 +70,16 @@ def put_settings(
             status_code=status.HTTP_409_CONFLICT,
             detail={"message": "Settings were changed on another device", "version": current_version},
         )
+    data = body.data
+    # Older clients omit squad. Only an explicit value (including null or []) replaces it.
+    if settings is not None and "squad" in settings.data and "squad" not in data:
+        data = {**data, "squad": settings.data["squad"]}
+    ensure_size(data, MAX_SETTINGS_BYTES)
     if settings is None:
-        settings = UserSettings(user_id=user.user_id, data=body.data, version=1)
+        settings = UserSettings(user_id=user.user_id, data=data, version=1)
         db.add(settings)
     else:
-        settings.data = body.data
+        settings.data = data
         settings.version = current_version + 1
     db.commit()
     db.refresh(settings)
