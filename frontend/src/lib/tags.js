@@ -83,13 +83,13 @@ export const STARTER_FOOTBALL_TAGS = [
   { name: "Box Entry", color: "#06b6d4", group: 1, pre: 8, post: 10 },
   { name: "Goal Against", color: "#ef4444", group: 2, pre: 20, post: 8 },
   { name: "Shot Against", color: "#f97316", group: 2, pre: 12, post: 6 },
-  { name: "High Press", color: "#eab308", group: 2, pre: 6, post: 14 },
-  { name: "Ball Won", color: "#10b981", group: 3, pre: 6, post: 12, player: true },
+  { name: "High Press", color: "#facc15", group: 2, pre: 6, post: 14 },
+  { name: "Ball Won", color: "#a3e635", group: 3, pre: 6, post: 12, player: true },
   { name: "Ball Lost", color: "#ec4899", group: 3, pre: 8, post: 12, player: true },
-  { name: "Counter", color: "#f59e0b", group: 3, pre: 6, post: 16 },
+  { name: "Counter", color: "#f4f4f5", group: 3, pre: 6, post: 16 },
   { name: "Corner", color: "#a855f7", group: 4, pre: 6, post: 14 },
-  { name: "Free Kick", color: "#6366f1", group: 4, pre: 6, post: 14 },
-  { name: "Def Set Piece", color: "#f4f4f5", group: 4, pre: 6, post: 14 },
+  { name: "Free Kick", color: "#818cf8", group: 4, pre: 6, post: 14 },
+  { name: "Def Set Piece", color: "#94a3b8", group: 4, pre: 6, post: 14 },
 ].map((t, i) => ({ player: false, continuous: false, ...t, x: i % STARTER_COLS, y: Math.floor(i / STARTER_COLS), w: 1, h: 1 }));
 
 // Long single words (e.g. "TRANSITION") need a smaller size on 1×1 keys so they never break mid-word

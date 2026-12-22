@@ -8,6 +8,11 @@ const labels = (xml) =>
 const setNavigator = (props) =>
   Object.entries(props).forEach(([key, value]) => Object.defineProperty(navigator, key, { value, configurable: true }));
 
+const setTouch = (matches) => {
+  window.matchMedia = () => ({ matches });
+};
+
+beforeEach(() => setTouch(true));
 afterEach(() => setNavigator({ share: undefined, canShare: undefined, userAgentData: undefined, clipboard: undefined }));
 
 test("a moment without extra labels exports exactly one event label", () => {
@@ -39,6 +44,12 @@ test("Chromium gets a .txt file, other browsers .xml", async () => {
   expect(shareFormat()).toBe("xml");
   await shareXml([goal], "A", "B");
   expect(share.mock.calls[1][0].files[0].name).toMatch(/\.xml$/);
+});
+
+test("a computer with Chromium downloads instead of sharing a .txt", () => {
+  setTouch(false);
+  setNavigator({ share: jest.fn(), canShare: () => true, userAgentData: { brands: [{ brand: "Chromium" }] } });
+  expect(shareFormat()).toBeNull();
 });
 
 test("no file sharing means no share format", () => {

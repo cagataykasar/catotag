@@ -1,8 +1,7 @@
 import React from "react";
 import { formatTime, markerEdge } from "../lib/tags";
+import { tapSecond } from "../lib/moments";
 
-// Old saves have only the clip range. New saves keep the actual tap even when pre-roll was clamped.
-export const tapSecond = (inst) => inst.tapAt ?? inst.start;
 export const timeRange = (inst) => `${formatTime(inst.start * 1000)}–${formatTime(inst.end * 1000)}`;
 
 const MatchRuler = ({ instances, elapsedMs }) => {

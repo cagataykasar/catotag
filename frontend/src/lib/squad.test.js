@@ -1,4 +1,4 @@
-import { cleanNumber, mergeSquad, normalizeSquad, parseSquadText, playerKeyText, playerLabel, sortPlayers } from "./squad";
+import { cleanNumber, mergeSquad, normalizeSquad, parseSquadText, playerKeyText, playerLabel, shortPlayerLabel, sortPlayers } from "./squad";
 
 const pick = (list) => list.map(({ number, name }) => [number, name]);
 
@@ -75,6 +75,7 @@ test("labels fall back to whatever is known about the player", () => {
   expect(playerLabel({ number: null, name: "Arda" })).toBe("Arda");
   expect(playerLabel({ number: 10, name: "" })).toBe("10");
   expect(playerLabel(null)).toBe("");
+  expect(shortPlayerLabel({ number: 10, name: "Arda Güler" })).toBe("10 Güler");
   expect(playerKeyText({ number: 10, name: "Arda Güler" })).toEqual({ big: "10", small: "Güler" });
   expect(playerKeyText({ number: null, name: "Arda Güler" })).toEqual({ big: "AG", small: "Güler" });
 });

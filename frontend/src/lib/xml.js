@@ -96,10 +96,14 @@ const shareFile = (text, filename, ext) =>
     ? new File([text], filename, { type: "application/xml" })
     : new File([text], filename.replace(/\.xml$/, ".txt"), { type: "text/plain" });
 
-// "xml" or "txt": the file type the system share sheet takes here; null when it takes no files
+const isTouch = () => !!window.matchMedia?.("(pointer: coarse)").matches;
+
+// "xml" or "txt": the file type to offer for the system share sheet; null when it takes no files.
+// On a computer a .txt that needs renaming is no help over a plain download.
 export const shareFormat = () => {
   if (!navigator.share || !navigator.canShare) return null;
   const ext = isChromium() ? "txt" : "xml";
+  if (ext === "txt" && !isTouch()) return null;
   try {
     return navigator.canShare({ files: [shareFile("", "match.xml", ext)] }) ? ext : null;
   } catch {
@@ -148,7 +152,7 @@ export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0) => {
 // One button for both (archive and account lists): share sheet on phones that take .xml, download otherwise.
 // Resolves to false when cancelled or failed.
 export const exportXml = async (...args) => {
-  if (window.matchMedia?.("(pointer: coarse)").matches && shareFormat() === "xml") {
+  if (isTouch() && shareFormat() === "xml") {
     const result = await shareXml(...args);
     if (result !== "failed") return result === "shared";
   }

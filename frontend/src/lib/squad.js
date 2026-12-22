@@ -101,3 +101,5 @@ export const playerKeyText = (p) => {
   const initials = words.map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return { big: p.number === null ? initials : String(p.number), small: words[words.length - 1] || "" };
 };
+
+export const shortPlayerLabel = (p) => playerLabel({ ...p, name: playerKeyText(p).small });

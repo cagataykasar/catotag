@@ -32,7 +32,7 @@ Branch: `feature_revisit_test`. Status: decided after critique by GPT Astra 6.3 
 ### Pause
 
 - One tap pauses. A pause or play plate flashes over the grid for 560 ms and never blocks taps.
-- While paused: amber scoreboard and clock, desaturated keys in an amber frame, and a strip with the time since the pause.
+- While paused: amber scoreboard and clock, keys that go dark except for a strip of their color, an amber frame, and a strip with the time since the pause.
 - "Undo pause" sets the clock as if it had never stopped. It survives a reload and is dropped once the clock is adjusted by hand.
 - The start confirmation for a tag tapped while the clock is stopped stays.
 
