@@ -1,7 +1,7 @@
 import { api } from "./api";
 import { readArchive, writeArchive } from "./archive";
 import { SQUAD_KEY } from "./squad";
-import { createEngine } from "./sync";
+import { createEngine, MATCH_KEY } from "./sync";
 import { TAGS_KEY } from "./tags";
 import { readStored, writeStored } from "./useStoredState";
 
@@ -50,6 +50,35 @@ test("a squad-only account restores to an empty device", async () => {
   expect(window.confirm).not.toHaveBeenCalled();
 });
 
+test("upgrading a synced client restores a missing squad even at the same version", async () => {
+  writeStored(TAGS_KEY, legacy.tags);
+  writeStored(META_KEY, { user: "coach", settingsVersion: 2, settingsDirty: false });
+  settings = { data: { ...legacy, squad }, version: 2 };
+  await engine.setUser("coach");
+  expect(readStored(SQUAD_KEY)).toEqual(squad);
+  writeStored(TAGS_KEY, ["Shot"]);
+  await engine.syncAll();
+  expect(settings.data.squad).toEqual(squad);
+  expect(window.confirm).not.toHaveBeenCalled();
+});
+
+test("a tag-only device omits a never-stored squad from its upload", async () => {
+  writeStored(TAGS_KEY, ["Goal"]);
+  await engine.setUser("coach");
+  expect(settings.data).not.toHaveProperty("squad");
+});
+
+test("upgrading with offline tag edits leaves the server squad untouched", async () => {
+  writeStored(TAGS_KEY, ["Shot"]);
+  writeStored(META_KEY, { user: "coach", settingsVersion: 2, settingsDirty: true });
+  settings = { data: { ...legacy, squad }, version: 2 };
+  await engine.setUser("coach");
+  const put = api.mock.calls.find(([, options]) => options?.method === "PUT");
+  expect(put[1].body.data).toEqual({ ...legacy, tags: ["Shot"] });
+  expect(readStored(SQUAD_KEY)).toEqual(squad);
+  expect(meta().settingsDirty).toBe(false);
+});
+
 test.each([{}, { squad: null }, { squad: [] }])("empty squad %j causes no first sign-in conflict", async (extra) => {
   writeStored(TAGS_KEY, ["Goal"]);
   settings = { data: { ...legacy, ...extra }, version: 2 };
@@ -86,6 +115,17 @@ test("an explicit remote squad clear reaches a clean device even without tags", 
   expect(readStored(SQUAD_KEY, [])).toEqual([]);
 });
 
+test("a remote squad clear conflicts with offline edits on a squad-only device", async () => {
+  settings = { data: { squad }, version: 1 };
+  await engine.setUser("coach");
+  writeStored(SQUAD_KEY, [{ ...squad[0], number: 11 }]);
+  settings = { data: { squad: [] }, version: 2 };
+  await engine.syncAll();
+  expect(window.confirm).toHaveBeenCalledTimes(1);
+  expect(readStored(SQUAD_KEY)).toEqual([]);
+  expect(settings.version).toBe(2);
+});
+
 test("an empty legacy account still cannot wipe previously synced device tags", async () => {
   writeStored(TAGS_KEY, ["Goal"]);
   writeStored(META_KEY, { user: "coach", settingsVersion: 1, settingsDirty: false });
@@ -104,6 +144,20 @@ test("keeping a squad does not bypass the tag deletion guard", async () => {
   expect(window.confirm).toHaveBeenCalledTimes(1);
   expect(readStored(TAGS_KEY)).toEqual(["Goal"]);
   expect(settings.version).toBe(1);
+});
+
+test("cancelling tag deletion restores the tags and uploads offline squad edits", async () => {
+  settings = { data: { ...legacy, squad }, version: 1 };
+  await engine.setUser("coach");
+  const changed = [{ ...squad[0], number: 11 }];
+  writeStored(SQUAD_KEY, changed);
+  writeStored(TAGS_KEY, []);
+  window.confirm.mockReturnValue(false);
+  await engine.syncAll();
+  expect(readStored(TAGS_KEY)).toEqual(legacy.tags);
+  expect(readStored(SQUAD_KEY)).toEqual(changed);
+  expect(settings.data).toEqual({ ...legacy, squad: changed });
+  expect(meta().settingsDirty).toBe(false);
 });
 
 test("failed local settings write reports failure and leaves sync pending", async () => {
@@ -130,6 +184,33 @@ function seedArchive(dirty = false) {
   writeArchive([entry]);
   writeStored(META_KEY, { user: "coach", archiveDirty: dirty ? [entry.id] : [] });
 }
+
+test("a pending half-time archive cannot overwrite a finished match when reconnecting", async () => {
+  await engine.setUser("coach");
+  const title = "Cup final";
+  const instances = [...entry.instances, { code: "Shot", start: 3000, period: 2, starred: true }];
+  writeStored(MATCH_KEY, entry);
+  writeArchive([{ ...entry, title }]);
+  writeStored(MATCH_KEY, { id: entry.id, instances, accumulatedMs: 5400000 });
+  writeStored(MATCH_KEY, { id: "match-456", instances: [] });
+  const full = { title, instances, archivedAt: entry.archivedAt, accumulatedMs: 5400000 };
+  expect(readArchive()[0]).toMatchObject(full);
+
+  let uploaded;
+  const info = () => ({ ...summary, title: uploaded.title, tag_count: uploaded.instances.length });
+  api.mockImplementation(async (path, { method, body } = {}) => {
+    if (path === "/sync/settings") return null;
+    if (path === "/sync/matches") return [info()];
+    if (path !== "/sync/matches/match-123") throw new Error(path);
+    if (method === "PUT") uploaded = body.data;
+    return { ...info(), data: uploaded };
+  });
+  await engine.syncAll();
+  expect(uploaded).toMatchObject(full);
+  expect(readArchive()[0]).toMatchObject(full);
+  expect(meta().archiveDirty).toEqual([]);
+  expect(report).toHaveBeenLastCalledWith({ status: "synced" });
+});
 
 test("old metadata downloads once, then only a changed server timestamp refreshes same-count clips", async () => {
   seedArchive();

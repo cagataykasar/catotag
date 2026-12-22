@@ -4,7 +4,7 @@ import { STORAGE_EVENT, readStored, writeStored } from "./useStoredState";
 import { DEFAULTS_KEY, PRESETS_KEY, TAGS_KEY } from "./tags";
 import { LAYOUT_KEY } from "./layout";
 import { SQUAD_KEY } from "./squad";
-import { ARCHIVE_KEY, archiveFields, normalizeEntry, readArchive, writeArchive } from "./archive";
+import { ARCHIVE_KEY, archiveFields, archiveMatch, normalizeEntry, readArchive, writeArchive } from "./archive";
 
 // Offline-first cloud backup. localStorage stays the source of truth on the device;
 // changes are uploaded in the background whenever a user is signed in and online.
@@ -24,8 +24,13 @@ const byId = (list) => Object.fromEntries(list.map((e) => [e.id, e]));
 const withoutId = (list, id) => (list || []).filter((x) => x !== id);
 const withId = (list, id) => [...withoutId(list, id), id];
 
+// An upgraded client may never have stored a squad. Only a stored [] requests a clear.
 const readSettings = () =>
-  Object.fromEntries(Object.entries(SETTINGS_FIELDS).map(([field, key]) => [field, readStored(key, null)]));
+  Object.fromEntries(
+    Object.entries(SETTINGS_FIELDS)
+      .map(([field, key]) => [field, readStored(key, field === "squad" ? undefined : null)])
+      .filter(([, value]) => value !== undefined)
+  );
 const hasTags = (s) => !!(s.tags?.length || s.presets?.length);
 const isEmptySettings = (s) => !hasTags(s) && !s.squad?.length;
 const sameSettings = (local, cloud) =>
@@ -80,37 +85,50 @@ export function createEngine(report) {
     const addSquad = cloud.squad === undefined && !!local.squad?.length;
     const remoteVersion = remote?.version ?? 0;
 
-    const push = async (baseVersion, data = local) => {
+    const restore = (fields) => {
+      applying = true;
+      try {
+        for (const field of fields) {
+          if (field === "squad" && cloud.squad === undefined) continue;
+          if (!writeStored(SETTINGS_FIELDS[field], cloud[field] ?? undefined)) {
+            throw new Error("Could not save account settings on this device.");
+          }
+        }
+      } finally {
+        applying = false;
+      }
+    };
+    // Older clients could acknowledge this version without ever reading its squad.
+    const restoreMissingSquad = () => {
+      if (cloud.squad != null && readStored(SQUAD_KEY) === undefined) restore(["squad"]);
+    };
+    const push = async (baseVersion) => {
+      const data = readSettings();
       try {
         const res = await api("/sync/settings", { method: "PUT", body: { data, base_version: baseVersion } });
         // Edits made during the upload stay dirty and go up next round
-        writeMeta({ settingsVersion: res.version, settingsDirty: !same(readSettings(), data) });
+        const settingsDirty = !same(readSettings(), data);
+        restoreMissingSquad();
+        writeMeta({ settingsVersion: res.version, settingsDirty });
       } catch (err) {
         if (err instanceof ApiError && err.status === 409 && !retried) return syncSettings(true);
         throw err;
       }
     };
     const applyRemote = () => {
-      applying = true;
-      try {
-        for (const [field, key] of Object.entries(SETTINGS_FIELDS)) {
-          if (field === "squad" && cloud.squad === undefined) continue;
-          if (!writeStored(key, cloud[field] ?? undefined)) throw new Error("Could not save account settings on this device.");
-        }
-      } finally {
-        applying = false;
-      }
+      restore(Object.keys(SETTINGS_FIELDS));
       writeMeta({ settingsVersion: remote.version, settingsDirty: addSquad });
-      if (addSquad) return push(remote.version, readSettings());
+      if (addSquad) return push(remote.version);
     };
 
     if (!remote) return isEmptySettings(local) ? undefined : push(0);
     if (meta.settingsVersion === remoteVersion) {
-      if (!meta.settingsDirty && !addSquad) return undefined;
+      if (!meta.settingsDirty && !addSquad) return restoreMissingSquad();
       // Safety net: never wipe the account's tags without asking
       if (!hasTags(local) && hasTags(cloud) &&
           !window.confirm("This device has no tags. Remove all tags and presets from your account too?\n\nCancel: restore them from your account")) {
-        return applyRemote();
+        restore(["tags", "presets"]);
+        if (sameSettings(readSettings(), cloud)) return writeMeta({ settingsDirty: false });
       }
       return push(remoteVersion);
     }
@@ -122,7 +140,7 @@ export function createEngine(report) {
     }
     const clean = meta.settingsVersion !== undefined && !meta.settingsDirty;
     // Preserve the empty-account safety net, but honor explicit squad clears on synced devices.
-    if (isEmptySettings(cloud) && (!clean || cloud.squad === undefined)) return push(remote.version);
+    if (isEmptySettings(cloud) && (meta.settingsVersion === undefined || cloud.squad === undefined)) return push(remote.version);
     if (clean) return applyRemote();
     if (meta.settingsVersion === undefined && (isEmptySettings(local) || (addSquad && !hasTags(local)))) return applyRemote();
     const useRemote = window.confirm(
@@ -139,7 +157,12 @@ export function createEngine(report) {
   async function syncMatch() {
     if (finishedMatch) {
       const done = finishedMatch;
-      await api(`/sync/matches/${done.id}`, { method: "PUT", body: { data: withArchive(done) } });
+      const data = withArchive(done);
+      await api(`/sync/matches/${done.id}`, { method: "PUT", body: { data } });
+      // If the full snapshot did not fit locally, never upload the older archive over it.
+      if (data.archivedAt && readArchive().find((e) => e.id === done.id)?.updatedAt === data.updatedAt) {
+        writeMeta({ archiveDirty: withoutId(readMeta().archiveDirty, done.id) });
+      }
       if (finishedMatch === done) finishedMatch = null;
       report({ matchUploaded: true });
     }
@@ -167,6 +190,7 @@ export function createEngine(report) {
     }
 
     for (const id of readMeta().archiveDirty || []) {
+      if (id === finishedMatch?.id) continue;
       const entry = readArchive().find((e) => e.id === id);
       let updatedAt;
       if (entry) {
@@ -270,8 +294,14 @@ export function createEngine(report) {
       schedule("settings", SETTINGS_DELAY_MS);
     } else if (key === MATCH_KEY) {
       const current = readStored(MATCH_KEY, null);
-      if (user && lastMatch?.id && current?.id !== lastMatch.id && readMeta().matchDirty && matchHasContent(lastMatch)) {
-        finishedMatch = lastMatch;
+      if (lastMatch?.id && current?.id !== lastMatch.id && matchHasContent(lastMatch)) {
+        // Replace a half-time export before the archive queue can upload it. The archive
+        // keeps the title, original archive date and full match even across an offline reload.
+        const archived = readArchive().some((e) => e.id === lastMatch.id);
+        const elapsed = (lastMatch.accumulatedMs || 0) + (lastMatch.startedAt ? Math.max(0, Date.now() - lastMatch.startedAt) : 0);
+        const saved = archived && archiveMatch({ ...lastMatch, accumulatedMs: elapsed });
+        if (!saved && user && readMeta().matchDirty) finishedMatch = lastMatch;
+        if (archived && !saved) fail(new Error("Could not save the finished match to the archive on this device."));
       }
       lastMatch = current;
       writeMeta({ matchDirty: true });
