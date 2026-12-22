@@ -13,7 +13,7 @@ const newPlayerId = () => `p${Date.now().toString(36)}${Math.random().toString(3
 const cleanName = (v) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_PLAYER_NAME) : "");
 
 export const cleanNumber = (v) => {
-  const n = v === null || v === "" || v === undefined ? NaN : Number(v);
+  const n = String(v ?? "").trim() === "" ? NaN : Number(v);
   return Number.isInteger(n) && n >= 0 && n <= 999 ? n : null;
 };
 

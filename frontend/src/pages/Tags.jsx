@@ -6,6 +6,7 @@ import {
   GROUP_COUNT,
   MAX_SECONDS,
   PRESETS_KEY,
+  STARTER_COLS,
   STARTER_FOOTBALL_TAGS,
   TAGS_KEY,
   clampSeconds,
@@ -15,6 +16,7 @@ import {
   optionalSeconds,
 } from "../lib/tags";
 import { DEFAULT_LAYOUT, LAYOUT_KEY, normalizeLayout } from "../lib/layout";
+import { SQUAD_KEY, normalizeSquad } from "../lib/squad";
 import { Card, MiniField, PageTitle, buttonClass, inputClass, miniInputClass } from "../components/ui";
 import { XIcon } from "../components/Icons";
 import LayoutEditor from "../components/LayoutEditor";
@@ -23,6 +25,9 @@ const SWATCHES = [
   "#ef4444", "#f97316", "#f59e0b", "#eab308", "#22c55e", "#10b981",
   "#06b6d4", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#f4f4f5",
 ];
+
+// Offered next to the saved presets, so people who already have tags can switch to it too
+const STARTER_PRESET = { name: "Football starter pack", tags: STARTER_FOOTBALL_TAGS, cols: STARTER_COLS, builtIn: true };
 
 const normalizePresets = (list) => (Array.isArray(list) ? list.filter((p) => p && p.name) : []);
 
@@ -72,15 +77,28 @@ const ColorPickerSwatch = ({ value, onChange, title, selected = false }) => (
   </span>
 );
 
-const Tags = () => {
+const ASK_PLAYER_HINT = "Opens your squad after the tap so you can assign the player.";
+const ROW_COLUMNS = "sm:grid-cols-[44px_minmax(0,1fr)_68px_64px_64px_68px_68px_44px]";
+
+// Filled square when on, so the state does not rest on color alone
+const CheckMark = ({ on }) => (
+  <span
+    className={`w-3 h-3 shrink-0 rounded-[2px] border ${on ? "bg-accent-text border-accent-text" : "border-ink-600"}`}
+    aria-hidden="true"
+  />
+);
+
+const Tags = ({ onGoToSquad }) => {
   const [tags, setTags] = useStoredState(TAGS_KEY, [], normalizeTags);
   const [defaults, setDefaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
   const [presets, setPresets] = useStoredState(PRESETS_KEY, [], normalizePresets);
   const [layout, setLayout] = useStoredState(LAYOUT_KEY, DEFAULT_LAYOUT, normalizeLayout);
+  const [squad] = useStoredState(SQUAD_KEY, [], normalizeSquad);
 
   const [newTag, setNewTag] = useState("");
   const [color, setColor] = useState(SWATCHES[0]);
   const [continuous, setContinuous] = useState(false);
+  const [askPlayer, setAskPlayer] = useState(false);
   const [group, setGroup] = useState(1);
   const [pre, setPre] = useState(null);
   const [post, setPost] = useState(null);
@@ -96,7 +114,7 @@ const Tags = () => {
       setError(`“${name}” already exists.`);
       return;
     }
-    if (!setTags([...tags, { name, color, group, pre, post, continuous }])) {
+    if (!setTags([...tags, { name, color, group, pre, post, continuous, player: askPlayer }])) {
       setError("Could not save tag: device storage is full or unavailable.");
       return;
     }
@@ -109,7 +127,7 @@ const Tags = () => {
       setError("Could not save starter tags: device storage is full or unavailable.");
       return;
     }
-    setLayout(normalizeLayout({ cols: 3 }));
+    setLayout(normalizeLayout({ cols: STARTER_COLS }));
     setError("");
   };
 
@@ -166,6 +184,9 @@ const Tags = () => {
     setPresets(presets.filter((p) => p.name !== preset.name));
   };
 
+  const squadEmpty = squad.length === 0;
+  const someTagAsks = tags.some((t) => t.player);
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
       <PageTitle>Tags</PageTitle>
@@ -221,6 +242,32 @@ const Tags = () => {
             );
           })}
         </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={askPlayer}
+          aria-label="Ask player"
+          aria-describedby="ask-player-hint"
+          onClick={() => setAskPlayer(!askPlayer)}
+          className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded border text-left transition ${
+            askPlayer ? "border-accent-text bg-accent/15" : "border-ink-600 bg-ink-900 hover:bg-ink-800"
+          }`}
+        >
+          <CheckMark on={askPlayer} />
+          <span className="min-w-0">
+            <span className="block font-display font-bold text-base uppercase tracking-[0.04em] leading-tight">
+              Ask player
+            </span>
+            {/* The note replaces the hint in place, so the form does not move */}
+            <span
+              id="ask-player-hint"
+              className={`block text-xs leading-tight mt-0.5 ${askPlayer && squadEmpty ? "text-paused" : "text-ink-400"}`}
+            >
+              {askPlayer && squadEmpty ? "Your squad is empty. Add players in the Squad tab." : ASK_PLAYER_HINT}
+            </span>
+          </span>
+        </button>
 
         <div className="flex flex-wrap items-center gap-2">
           {SWATCHES.map((c) => (
@@ -318,14 +365,28 @@ const Tags = () => {
           </div>
         )}
 
+        {squadEmpty && tags.length > 0 && (
+          <div className="flex items-center gap-3">
+            <p role="status" className={`flex-1 text-sm ${someTagAsks ? "text-paused" : "text-ink-400"}`}>
+              {someTagAsks
+                ? "Your squad is empty. Add players in the Squad tab."
+                : "To use “Ask player”, add players in the Squad tab."}
+            </p>
+            <button type="button" onClick={onGoToSquad} className={`${buttonClass.secondary} shrink-0`}>
+              Open Squad
+            </button>
+          </div>
+        )}
+
         {tags.length === 0 ? (
           <p className="text-sm text-ink-400">No tags yet. Add your first tag above or load the starter set.</p>
         ) : (
           <div>
-            <div className="hidden sm:grid sm:grid-cols-[44px_minmax(0,1fr)_82px_64px_68px_68px_44px] items-center gap-3 pb-2 border-b border-ink-700 font-display font-semibold text-xs uppercase tracking-[0.14em] text-ink-400">
+            <div className={`hidden sm:grid ${ROW_COLUMNS} items-center gap-2 pb-2 border-b border-ink-700 font-display font-semibold text-xs uppercase tracking-[0.14em] text-ink-400`}>
               <span aria-hidden="true" />
               <span>Tag</span>
               <span className="text-center">Mode</span>
+              <span className="text-center">Player</span>
               <span className="text-center">Group</span>
               <span className="text-center">Before</span>
               <span className="text-center">After</span>
@@ -335,7 +396,7 @@ const Tags = () => {
               {tags.map((t) => (
                 <li
                   key={t.name}
-                  className="py-2.5 flex flex-col gap-2 sm:grid sm:grid-cols-[44px_minmax(0,1fr)_82px_64px_68px_68px_44px] sm:items-center sm:gap-3"
+                  className={`py-2.5 flex flex-col gap-2 sm:grid ${ROW_COLUMNS} sm:items-center sm:gap-2`}
                 >
                   <div className="flex items-center gap-3 sm:contents">
                     <ColorPickerSwatch
@@ -375,6 +436,22 @@ const Tags = () => {
                       }`}
                     >
                       {t.continuous ? "Cont" : "Point"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(t.player)}
+                      aria-label={`Ask player: ${t.name}`}
+                      title={ASK_PLAYER_HINT}
+                      onClick={() => updateTag(t.name, { player: !t.player })}
+                      className={`min-h-[44px] px-2.5 sm:px-0 flex items-center justify-center gap-1.5 rounded border text-xs font-display font-bold uppercase tracking-[0.08em] transition ${
+                        t.player
+                          ? "border-accent-text bg-accent/15 text-fg"
+                          : "border-ink-600 bg-ink-900 text-ink-400 hover:bg-ink-800 hover:text-fg"
+                      }`}
+                    >
+                      <CheckMark on={t.player} />
+                      <span className="sm:hidden">Ask player</span>
+                      <span className="hidden sm:inline">Ask</span>
                     </button>
                     <label className="flex items-center gap-1.5 min-h-[44px] pl-2.5 pr-1.5 rounded border border-ink-600 text-xs font-medium text-ink-400 sm:border-0 sm:p-0 sm:justify-center">
                       <span className="sm:sr-only">Group</span>
@@ -466,28 +543,27 @@ const Tags = () => {
             {presetError}
           </p>
         )}
-        {presets.length === 0 ? (
-          <p className="text-sm text-ink-400">No saved presets yet.</p>
-        ) : (
-          <ul className="divide-y divide-ink-700 border-t border-ink-700">
-            {presets.map((p) => (
-              <li key={p.name} className="py-3 space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="truncate font-display font-bold text-lg uppercase tracking-[0.03em]">
-                      {p.name}
-                    </div>
-                    <div className="text-xs text-ink-400 tabular-nums">
-                      {(p.tags || []).length} tags{p.cols ? ` · ${p.cols} columns` : ""}
-                    </div>
+        <ul className="divide-y divide-ink-700 border-t border-ink-700">
+          {[STARTER_PRESET, ...presets].map((p) => (
+            <li key={p.builtIn ? "built-in" : `saved ${p.name}`} className="py-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="truncate font-display font-bold text-lg uppercase tracking-[0.03em]">
+                    {p.name}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset(p)}
-                    className="h-11 px-4 rounded border border-ink-600 text-sm font-semibold text-fg hover:bg-ink-800 transition"
-                  >
-                    Use
-                  </button>
+                  <div className="text-xs text-ink-400 tabular-nums">
+                    {(p.tags || []).length} tags{p.cols ? ` · ${p.cols} columns` : ""}
+                    {p.builtIn && " · built in"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="h-11 px-4 rounded border border-ink-600 text-sm font-semibold text-fg hover:bg-ink-800 transition"
+                >
+                  Use
+                </button>
+                {!p.builtIn && (
                   <button
                     type="button"
                     onClick={() => deletePreset(p)}
@@ -496,27 +572,27 @@ const Tags = () => {
                   >
                     <XIcon className="w-4 h-4" />
                   </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {normalizeTags(p.tags).map((t) => (
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {normalizeTags(p.tags).map((t) => (
+                  <span
+                    key={t.name}
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-ink-900 border border-ink-700 text-xs font-medium text-ink-200"
+                  >
                     <span
-                      key={t.name}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-ink-900 border border-ink-700 text-xs font-medium text-ink-200"
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-[2px] shrink-0"
-                        style={{ backgroundColor: t.color, boxShadow: markerEdge(t.color) }}
-                        aria-hidden="true"
-                      />
-                      {t.name}
-                      {t.continuous && <span className="text-[10px] text-accent-text font-semibold uppercase">CONT</span>}
-                    </span>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+                      className="w-2.5 h-2.5 rounded-[2px] shrink-0"
+                      style={{ backgroundColor: t.color, boxShadow: markerEdge(t.color) }}
+                      aria-hidden="true"
+                    />
+                    {t.name}
+                    {t.continuous && <span className="text-[10px] text-accent-text font-semibold uppercase">CONT</span>}
+                  </span>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
       </Card>
     </div>
   );
