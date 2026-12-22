@@ -16,7 +16,8 @@ export const alignToVideo = (instances, offsetSec = 0) =>
     .filter((inst) => inst.end > 0);
 
 // Build the XML string in the exact schema the editing software imports; IDs are sequential
-export const generateXmlFromInstances = (instancesList, offsetSec = 0) => {
+// `withHalf` adds the half of every moment; pass it for a filtered list, which may hold only one half.
+export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf = hasSecondHalf(instancesList)) => {
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += "<file>\n";
   xml += "  <SORT_INFO>\n";
@@ -24,7 +25,6 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0) => {
   xml += "  </SORT_INFO>\n";
   xml += "  <ALL_INSTANCES>\n";
 
-  const withHalf = hasSecondHalf(instancesList);
   alignToVideo(instancesList, offsetSec).forEach((inst, id) => {
     const code = escapeXml((inst.code ?? "").toString().toUpperCase());
     const start = Number(inst.start ?? 0).toFixed(3);
@@ -122,8 +122,8 @@ const share = async (data) => {
   }
 };
 
-export const shareXml = (instances, teamA, teamB, date, offsetSec = 0) => {
-  const text = generateXmlFromInstances(instances, offsetSec);
+export const shareXml = (instances, teamA, teamB, date, offsetSec = 0, withHalf) => {
+  const text = generateXmlFromInstances(instances, offsetSec, withHalf);
   return share({ files: [shareFile(text, buildFileName(teamA, teamB, date), shareFormat() || "xml")] });
 };
 
@@ -142,8 +142,8 @@ export const shareText = async (text) => {
 };
 
 // Resolves to true when the download was started
-export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0) => {
-  const text = generateXmlFromInstances(instances, offsetSec);
+export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0, withHalf) => {
+  const text = generateXmlFromInstances(instances, offsetSec, withHalf);
   if (downloadText(buildFileName(teamA, teamB, date), text)) return true;
   window.alert("Download failed. If you opened this inside another app (WhatsApp, Instagram...), open it in Safari/Chrome instead.");
   return false;

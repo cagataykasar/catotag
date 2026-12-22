@@ -135,6 +135,21 @@ body::before {
   .toast-offset { bottom: 24px; }
 }
 
+/* Phones held sideways: the docked player picker becomes one scrolling row, so tag keys stay reachable */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .player-picker { display: flex; }
+  .player-picker-head { width: 18rem; height: auto; flex-shrink: 0; border-bottom: 0; }
+  .player-picker-keys {
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 72px;
+    padding: 6px;
+    overflow-x: auto;
+  }
+}
+
 /* Color inputs rendered as plain rounded swatches */
 input[type="color"] {
   -webkit-appearance: none;

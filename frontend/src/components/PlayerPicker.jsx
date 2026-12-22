@@ -83,9 +83,9 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip }) => {
     <div
       role="region"
       aria-label={`Assign player for ${moment?.code || "moment"}`}
-      className="fixed inset-x-0 z-20 bottom-[calc(65px+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[env(safe-area-inset-bottom)] lg:sticky lg:inset-x-auto lg:top-[204px] lg:pb-0 lg:mb-4 bg-ink-900 border-t-2 border-accent-text lg:border lg:border-accent-text lg:rounded shadow-[0_-8px_24px_rgb(0_0_0/0.45)] lg:shadow-none motion-safe:animate-picker-in lg:motion-safe:animate-picker-in-desktop"
+      className="player-picker fixed inset-x-0 z-20 bottom-[calc(65px+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[env(safe-area-inset-bottom)] lg:sticky lg:inset-x-auto lg:top-[204px] lg:pb-0 lg:mb-4 bg-ink-900 border-t-2 border-accent-text lg:border lg:border-accent-text lg:rounded shadow-[0_-8px_24px_rgb(0_0_0/0.45)] lg:shadow-none motion-safe:animate-picker-in lg:motion-safe:animate-picker-in-desktop"
     >
-      <div className="h-11 px-3 flex items-center gap-1.5 border-b border-ink-700">
+      <div className="player-picker-head h-11 px-3 flex items-center gap-1.5 border-b border-ink-700">
         {moment?.color && (
           <span
             className="w-2.5 h-2.5 shrink-0 rounded-[2px]"
@@ -127,7 +127,7 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip }) => {
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-1.5 p-2.5 max-h-[188px] lg:max-h-[280px] overflow-y-auto overscroll-contain">
+      <div className="player-picker-keys grid grid-cols-4 gap-1.5 p-2.5 max-h-[188px] lg:max-h-[280px] overflow-y-auto overscroll-contain">
         {visiblePlayers.map((player) => {
           const { big, small } = keyLabels.get(player.id) || playerKeyText(player);
           const assigned = isSamePlayer(moment?.player, player);

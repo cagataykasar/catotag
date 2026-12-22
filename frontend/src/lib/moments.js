@@ -69,11 +69,11 @@ export const playerStats = (instances) => {
 };
 
 // Plain-text half-time message for a chat
-export const matchSummary = ({ instances, teamA, teamB, elapsedMs, half = 0 }) => {
+export const matchSummary = ({ instances, teamA, teamB, elapsedMs, half = 0, starredOnly = false }) => {
   const [a, b] = [(teamA || "").trim(), (teamB || "").trim()];
   const lines = [`${a || b ? `${a || "Home"} vs ${b || "Away"}` : "Match"} · ${
     half ? periodLabel(half) : formatTime(elapsedMs)
-  }`, ""];
+  }${starredOnly ? " · key moments only" : ""}`, ""];
   for (const { code, total, good, bad } of tagStats(instances)) {
     const split = [good && `${good} good`, bad && `${bad} bad`].filter(Boolean).join(", ");
     lines.push(`${code} ${total}${split ? ` (${split})` : ""}`);

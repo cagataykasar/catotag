@@ -68,3 +68,7 @@ test("closing the share sheet is not a failure, and text falls back to the clipb
   setNavigator({ clipboard: undefined });
   expect(await shareText("x")).toBe("failed");
 });
+
+test("a first-half export of a match with two halves still names the half", () => {
+  expect(labels(generateXmlFromInstances([goal], 0, true))).toEqual([["Event", "GOAL"], ["Half", "1st half"]]);
+});

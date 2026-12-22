@@ -257,7 +257,7 @@ const Squad = ({ visible = true, onGoToTags }) => {
         />
         <div className="flex items-center justify-between gap-3">
           <p role="status" className="flex-1 min-w-0 text-sm text-ink-200 tabular-nums">
-            {pasteText.trim() ? `${playerCount(parsed.length)} found` : report}
+            {report || (pasteText.trim() ? `${playerCount(parsed.length)} found` : "")}
           </p>
           <button
             type="button"
