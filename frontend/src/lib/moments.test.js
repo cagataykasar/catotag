@@ -161,3 +161,9 @@ test("renameMoment changes the code and the exported event label together", () =
   const renamed = renameMoment(inst("SHOT", 65, { starred: true }), "Header");
   expect(renamed).toMatchObject({ code: "HEADER", tagName: "Header", label: { group: "Event", text: "HEADER" }, starred: true, start: 60 });
 });
+
+test("star, good and bad can all be set on one moment", () => {
+  const moment = inst("SHOT", 65, { starred: true, outcome: "both" });
+  expect(momentLabels(moment).map((l) => l.text)).toEqual(["Heart", "Smile", "Frown"]);
+  expect(tagStats([moment])[0]).toMatchObject({ total: 1, good: 1, bad: 1, starred: 1 });
+});

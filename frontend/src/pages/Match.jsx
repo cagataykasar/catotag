@@ -33,6 +33,8 @@ import {
   countByCode,
   filterMoments,
   hasSecondHalf,
+  isBad,
+  isGood,
   labelsChanged,
   matchMinute,
   matchSummary,
@@ -447,10 +449,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     const added = addedPlayers(inst);
     const players = added.some((p) => p.id === id) ? added.filter((p) => p.id !== id) : [...added, { id, number, name }];
     updateInstance(inst.uid, { player: null, players });
-    if (!picker?.justTagged) return;
-    showMomentToast(inst, inst.code);
-    // While the ball is followed its player keys come straight back, so the next pass is not added here
-    if (ballTag) setPicker(null);
+    if (picker?.justTagged) showMomentToast(inst, inst.code);
   };
 
   const nudgeInstance = (uid, deltaSec) => {
@@ -1317,12 +1316,14 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                           <span className="flex-1 min-w-0">
                             <span className="flex items-center gap-1.5">
                               <span className="truncate font-display font-bold text-lg uppercase leading-tight">{inst.code}</span>
-                              {inst.outcome && (
-                                <span
-                                  className={`shrink-0 font-bold leading-none ${inst.outcome === "good" ? "text-good" : "text-live"}`}
-                                  aria-label={inst.outcome === "good" ? "Good" : "Bad"}
-                                >
-                                  {inst.outcome === "good" ? "+" : "−"}
+                              {isGood(inst) && (
+                                <span className="shrink-0 font-bold leading-none text-good" aria-label="Good">
+                                  +
+                                </span>
+                              )}
+                              {isBad(inst) && (
+                                <span className="shrink-0 font-bold leading-none text-live" aria-label="Bad">
+                                  −
                                 </span>
                               )}
                               {inst.continuous && (

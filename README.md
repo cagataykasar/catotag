@@ -21,7 +21,7 @@ It is designed for match analysts who record a match on camera. While the record
 - Immediate feedback on every tap: vibration (on supported devices), a visual highlight and a notification with an *Undo* action.
 - List of tagged moments with a compact timeline. Any entry can be deleted, and deletions can be undone.
 - The screen stays on while the clock is running (Screen Wake Lock API; requires HTTPS).
-- A star, *good* and *bad* can be added to a moment right after the tap or later in the match report.
+- A star, *good* and *bad* can be added, in any combination, to a moment right after the tap or later in the match report.
 - One tap pauses the clock. A paused clock is unmistakable: a pause sign flashes over the buttons, which then go dark inside an amber frame, and the time since the pause is shown. *Undo pause* moves the clock on as if it had never stopped.
 - The second half can be marked when the clock is resumed after half-time or in the clock panel. Totals are then split by half. The clock itself keeps counting.
 - Protection against mistaps: tapping a tag while the clock is stopped asks to start (or resume) the clock first, and a second tap on the same tag within one second does not create a duplicate.

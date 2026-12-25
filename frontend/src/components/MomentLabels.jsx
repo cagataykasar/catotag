@@ -1,10 +1,12 @@
 import React from "react";
+import { isBad, isGood, outcomeOf } from "../lib/moments";
 import { MinusIcon, PlusIcon, StarIcon } from "./Icons";
 
-// Quick moment qualifiers: star (key moment) and mutually exclusive good/bad outcome toggles.
+// Quick moment qualifiers: star (key moment) and good/bad outcome, in any combination.
 const MomentLabels = ({ moment, onChange, size = "strip" }) => {
   const starred = Boolean(moment?.starred);
-  const outcome = moment?.outcome || null;
+  const good = isGood(moment);
+  const bad = isBad(moment);
   const isRow = size === "row";
 
   const base =
@@ -33,11 +35,11 @@ const MomentLabels = ({ moment, onChange, size = "strip" }) => {
       <button
         type="button"
         aria-label="Good"
-        aria-pressed={outcome === "good"}
+        aria-pressed={good}
         title="Good"
-        onClick={() => onChange({ outcome: outcome === "good" ? null : "good" })}
+        onClick={() => onChange({ outcome: outcomeOf(!good, bad) })}
         className={`${base} ${
-          outcome === "good"
+          good
             ? `text-good bg-good/15${isRow ? " border-good/60" : ""}`
             : idle
         }`}
@@ -47,11 +49,11 @@ const MomentLabels = ({ moment, onChange, size = "strip" }) => {
       <button
         type="button"
         aria-label="Bad"
-        aria-pressed={outcome === "bad"}
+        aria-pressed={bad}
         title="Bad"
-        onClick={() => onChange({ outcome: outcome === "bad" ? null : "bad" })}
+        onClick={() => onChange({ outcome: outcomeOf(good, !bad) })}
         className={`${base} ${
-          outcome === "bad"
+          bad
             ? `text-live bg-live/15${isRow ? " border-live/60" : ""}`
             : idle
         }`}

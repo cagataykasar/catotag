@@ -4,7 +4,7 @@ import { playerLabel } from "./squad";
 // A tagged moment ("instance") may carry, on top of its code and clip range:
 //   players: [{ id, number, name }] assigned by hand; older saves have a single `player` instead
 //   starred: a key moment
-//   outcome: "good" | "bad"
+//   outcome: "good" | "bad" | "both"
 //   period:  2 when it was tagged in the second half
 //   touches: [{ player, start, end }] who had the ball when, in match seconds (continuous tags)
 // All of them are optional; matches saved by older versions have none of them.
@@ -80,6 +80,10 @@ export const renameMoment = (inst, name) => {
   return { ...inst, code, tagName: name, label: { group: "Event", text: code } };
 };
 
+export const isGood = (inst) => inst?.outcome === "good" || inst?.outcome === "both";
+export const isBad = (inst) => inst?.outcome === "bad" || inst?.outcome === "both";
+export const outcomeOf = (good, bad) => (good && bad ? "both" : good ? "good" : bad ? "bad" : null);
+
 export const hasSecondHalf = (instances) => instances.some((i) => i.period === 2);
 export const periodLabel = (period) => (period === 2 ? "2nd half" : "1st half");
 
@@ -94,7 +98,8 @@ export const momentLabels = (inst, withHalf = false) => {
   for (const player of momentPlayers(inst).keys()) labels.push({ group: "Player", text: player });
   // LiveTag Pro has its own Heart, Smile and Frown labels, which it lists without a group
   if (inst.starred) labels.push({ text: "Heart" });
-  if (inst.outcome) labels.push({ text: inst.outcome === "good" ? "Smile" : "Frown" });
+  if (isGood(inst)) labels.push({ text: "Smile" });
+  if (isBad(inst)) labels.push({ text: "Frown" });
   if (withHalf) labels.push({ group: "Half", text: periodLabel(inst.period) });
   return labels;
 };
@@ -115,8 +120,8 @@ export const tagStats = (instances) => {
     }
     const s = stats.get(inst.code);
     s.total += 1;
-    if (inst.outcome === "good") s.good += 1;
-    if (inst.outcome === "bad") s.bad += 1;
+    if (isGood(inst)) s.good += 1;
+    if (isBad(inst)) s.bad += 1;
     if (inst.starred) s.starred += 1;
   }
   return [...stats.values()];
