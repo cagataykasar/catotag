@@ -1,3 +1,4 @@
+import { withPlayerClips } from "./moments";
 import { generateXmlFromInstances, shareFormat, shareText, shareXml } from "./xml";
 
 const goal = { uid: 1, code: "GOAL", start: 10, end: 20, label: { group: "Event", text: "GOAL" } };
@@ -27,8 +28,8 @@ test("extra labels follow the event label and are escaped", () => {
   expect(labels(xml)).toEqual([
     ["Event", "GOAL"],
     ["Player", "10 O'Neil <b> & Co"],
-    ["Highlight", "Starred"],
-    ["Outcome", "Bad"],
+    ["Label", "Heart"],
+    ["Label", "Frown"],
     ["Half", "2nd half"],
   ]);
 });
@@ -71,4 +72,18 @@ test("closing the share sheet is not a failure, and text falls back to the clipb
 
 test("a first-half export of a match with two halves still names the half", () => {
   expect(labels(generateXmlFromInstances([goal], 0, true))).toEqual([["Event", "GOAL"], ["Half", "1st half"]]);
+});
+
+test("a moment with ball possession names each player once, without times", () => {
+  const player = { id: "a", number: 10, name: "Arda" };
+  const touches = [{ player, start: 12, end: 15 }, { player, start: 16, end: 18 }];
+  expect(labels(generateXmlFromInstances([{ ...goal, touches }]))).toEqual([["Event", "GOAL"], ["Player", "10 Arda"]]);
+});
+
+test("player clips are coded with the player as written, in video time", () => {
+  const player = { id: "y", number: 8, name: "Yiğit" };
+  const xml = generateXmlFromInstances(withPlayerClips([{ ...goal, touches: [{ player, start: 12, end: 15 }], starred: true }]), 60);
+  const clip = parse(xml).querySelectorAll("instance")[1];
+  expect(["code", "start", "end"].map((tag) => clip.querySelector(tag).textContent)).toEqual(["8 Yiğit", "72.000", "75.000"]);
+  expect([...clip.querySelectorAll("label text")].map((t) => t.textContent)).toEqual(["8 Yiğit", "8 Yiğit"]);
 });

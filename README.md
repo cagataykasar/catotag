@@ -21,7 +21,7 @@ It is designed for match analysts who record a match on camera. While the record
 - Immediate feedback on every tap: vibration (on supported devices), a visual highlight and a notification with an *Undo* action.
 - List of tagged moments with a compact timeline. Any entry can be deleted, and deletions can be undone.
 - The screen stays on while the clock is running (Screen Wake Lock API; requires HTTPS).
-- A star, *good* and *bad* can be added to a moment right after the tap or later in the match report.
+- A star, *good* and *bad* can be added, in any combination, to a moment right after the tap or later in the match report.
 - One tap pauses the clock. A paused clock is unmistakable: a pause sign flashes over the buttons, which then go dark inside an amber frame, and the time since the pause is shown. *Undo pause* moves the clock on as if it had never stopped.
 - The second half can be marked when the clock is resumed after half-time or in the clock panel. Totals are then split by half. The clock itself keeps counting.
 - Protection against mistaps: tapping a tag while the clock is stopped asks to start (or resume) the clock first, and a second tap on the same tag within one second does not create a duplicate.
@@ -31,15 +31,18 @@ It is designed for match analysts who record a match on camera. While the record
 ### Squad and players
 - The squad is entered before the match by pasting a list (`10 Arda Güler`, `10. Arda`, `Arda Güler 10`) or player by player. The first eleven start on the pitch, everyone else on the bench.
 - Only tags with *Ask player* turned on ask for a player. The moment is saved first, so choosing or skipping the player never affects its time, and other tags can be tapped while the player list is open.
-- A player can be assigned or changed later in the match report, which also shows totals per player.
+- A moment takes several players, picked right after the tap or later in the match report. The report also shows totals per player.
+- A continuous tag with *Ask player* keeps the player list open while it records. Tap each player as they receive the ball, or the same player again when they lose it; the moment then shows who had the ball, from when to when and for how long. The match report adds up the time on the ball per player.
 
 ### Export and video alignment
 - The XML is exported from a dedicated export sheet with the team names. It can be limited to one half or to starred moments; the archive always keeps the full match.
 - The share button opens the system share sheet with the file. Chromium-based browsers do not allow sharing `.xml` files, so on Android the same content is shared as `.txt` and has to be renamed to `.xml` before importing. Where files cannot be shared, the file is downloaded.
+- *Player rows* adds a short clip for every spell on the ball, so the editing software can jump straight to it. The clips are coded with the player, for example `10 Arda Güler`, so everything a player did on the ball shares one timeline row across all tags. The choice is kept on the device. Exports from the archive and the account ask each time.
 - *Share summary* sends the totals per tag and per player and the starred moments as text, or copies them where there is no share sheet.
 - If the camera and the clock did not start together, a video offset ("camera started before/after the clock by m:ss") shifts every clip in the exported XML. The sheet previews where the first clip lands in the video, and clips that end before the recording starts are left out. The offset is saved with the match and used again when it is re-exported from the archive or the account.
 
 ### Tags and layout
+- A tag can be renamed at any time; the moments of the match in progress follow. A single moment can be renamed in the match report.
 - Free-form button grid with drag-to-move, resize handles, width and height steppers and an adjustable column count (2 to 8).
 - Overlapping buttons are prevented. Tags without an explicit position are placed automatically, with each group starting on a new row.
 - Presets store a complete tag set together with its layout and can be applied at any time. A football starter pack with twelve tags (attack, defence, turnovers, set pieces) is built in.
@@ -91,7 +94,7 @@ The exported file follows the timeline schema used by common video analysis tool
 </file>
 ```
 
-A moment with a player, a star, an outcome or a marked half carries further `label` elements after the `Event` label, with the groups `Player`, `Highlight`, `Outcome` and `Half`:
+A moment with a player, a star, an outcome or a marked half carries further `label` elements after the `Event` label, with the groups `Player`, `Label` and `Half`. In the group `Label`, the star is `Heart`, *good* is `Smile` and *bad* is `Frown`, as LiveTag Pro writes its own marks:
 
 ```xml
       <label>
@@ -99,6 +102,8 @@ A moment with a player, a star, an outcome or a marked half carries further `lab
         <text>10 Arda Güler</text>
       </label>
 ```
+
+A continuous tag has one `Player` label per player involved.
 
 Files are named after the teams and the date, for example `HOME_vs_AWAY_2026-10-25.xml`.
 

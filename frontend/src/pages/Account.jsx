@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { api, clearAuth, login, register } from "../lib/api";
 import { MATCH_KEY } from "../lib/sync";
 import { readStored } from "../lib/useStoredState";
+import { hasTouches } from "../lib/moments";
 import { exportXml } from "../lib/xml";
+import PlayerRowsPrompt from "../components/PlayerRowsPrompt";
 import { Card, PageTitle, buttonClass, inputClass } from "../components/ui";
 import { DownloadIcon, MailIcon, XIcon } from "../components/Icons";
 import ThemePicker from "../components/ThemePicker";
@@ -175,6 +177,7 @@ const SavedMatches = ({ stamp }) => {
   const [matches, setMatches] = useState(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [asking, setAsking] = useState(null); // { id, instances, save } of the match waiting for the player rows answer
   const currentId = readStored(MATCH_KEY, null)?.id;
 
   useEffect(() => {
@@ -188,17 +191,16 @@ const SavedMatches = ({ stamp }) => {
   }, [stamp]);
 
   const download = async (m) => {
+    setAsking(null);
     setBusyId(m.match_id);
     try {
       const full = await api(`/sync/matches/${m.match_id}`);
       const data = full.data || {};
-      await exportXml(
-        Array.isArray(data.instances) ? data.instances : [],
-        data.teamA,
-        data.teamB,
-        new Date(m.created_at),
-        Number(data.videoOffset) || 0
-      );
+      const instances = Array.isArray(data.instances) ? data.instances : [];
+      const save = (list) =>
+        exportXml(list, data.teamA, data.teamB, new Date(m.created_at), Number(data.videoOffset) || 0);
+      if (hasTouches(instances)) setAsking({ id: m.match_id, instances, save });
+      else await save(instances);
     } catch (err) {
       window.alert(err.message);
     } finally {
@@ -229,7 +231,7 @@ const SavedMatches = ({ stamp }) => {
           {matches.map((m) => {
             const isCurrent = m.match_id === currentId;
             return (
-              <li key={m.match_id} className="py-3 flex items-center gap-1.5">
+              <li key={m.match_id} className="py-3 flex flex-wrap items-center gap-1.5">
                 <div className="flex-1 min-w-0 pr-2">
                   <div className="font-display font-bold text-xl uppercase tracking-[0.03em] text-fg truncate">
                     {m.title ? (
@@ -274,6 +276,16 @@ const SavedMatches = ({ stamp }) => {
                 >
                   <XIcon className="w-4 h-4" />
                 </button>
+                {asking?.id === m.match_id && (
+                  <PlayerRowsPrompt
+                    instances={asking.instances}
+                    onExport={(list) => {
+                      setAsking(null);
+                      asking.save(list);
+                    }}
+                    onCancel={() => setAsking(null)}
+                  />
+                )}
               </li>
             );
           })}

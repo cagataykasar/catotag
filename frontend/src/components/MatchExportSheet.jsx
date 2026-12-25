@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hasSecondHalf } from "../lib/moments";
+import { hasSecondHalf, hasTouches } from "../lib/moments";
 import { formatTime } from "../lib/tags";
 import { alignToVideo, buildFileName } from "../lib/xml";
 import { buttonClass, inputClass, sectionTitleClass } from "./ui";
@@ -17,6 +17,8 @@ const MatchExportSheet = ({
   filter = { half: 0, starredOnly: false },
   setFilter,
   hasHalves: hasHalvesProp,
+  ballClips = false,
+  setBallClips,
   teamA,
   setTeamA,
   teamB,
@@ -176,6 +178,32 @@ const MatchExportSheet = ({
               </p>
             )}
           </div>
+        )}
+
+        {setBallClips && hasTouches(sourceMoments) && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ballClips}
+            aria-label="Player rows"
+            aria-describedby="player-rows-hint"
+            onClick={() => setBallClips(!ballClips)}
+            className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded border text-left transition ${
+              ballClips ? "border-accent-text bg-accent/15" : "border-ink-600 bg-ink-950 hover:bg-ink-800"
+            }`}
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block font-display font-bold text-base uppercase tracking-[0.04em] leading-tight">
+                Player rows
+              </span>
+              <span id="player-rows-hint" className="block text-xs text-ink-400 leading-tight mt-0.5 break-words">
+                One timeline row per player, named after them, with a clip for each spell on the ball.
+              </span>
+            </span>
+            <span className={`shrink-0 font-display font-bold text-base uppercase ${ballClips ? "text-accent-text" : "text-ink-400"}`}>
+              {ballClips ? "On" : "Off"}
+            </span>
+          </button>
         )}
 
         <div className="border-y border-ink-700 py-1.5">

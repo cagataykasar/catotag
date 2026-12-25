@@ -6,6 +6,7 @@ import {
   GROUP_COUNT,
   MAX_SECONDS,
   PRESETS_KEY,
+  TAG_RENAMED_EVENT,
   STARTER_COLS,
   STARTER_FOOTBALL_TAGS,
   TAGS_KEY,
@@ -19,6 +20,7 @@ import { DEFAULT_LAYOUT, LAYOUT_KEY, normalizeLayout } from "../lib/layout";
 import { SQUAD_KEY, normalizeSquad } from "../lib/squad";
 import { Card, MiniField, PageTitle, buttonClass, inputClass, miniInputClass } from "../components/ui";
 import { XIcon } from "../components/Icons";
+import EditableName from "../components/EditableName";
 import LayoutEditor from "../components/LayoutEditor";
 
 const SWATCHES = [
@@ -77,7 +79,7 @@ const ColorPickerSwatch = ({ value, onChange, title, selected = false }) => (
   </span>
 );
 
-const ASK_PLAYER_HINT = "Opens your squad after the tap so you can assign the player.";
+const ASK_PLAYER_HINT = "Opens your squad after the tap so you can assign the player. On a continuous button, tap each player as they get the ball.";
 const ROW_COLUMNS = "sm:grid-cols-[44px_minmax(0,1fr)_68px_64px_64px_68px_68px_44px]";
 
 // Filled square when on, so the state does not rest on color alone
@@ -135,6 +137,14 @@ const Tags = ({ onGoToSquad }) => {
     if (!setTags(tags.map((t) => (t.name === name ? { ...t, ...patch } : t)))) {
       setError("Could not save change: device storage is full or unavailable.");
     }
+  };
+
+  const renameTag = (from, to) => {
+    if (tags.some((t) => t.name !== from && t.name.toLowerCase() === to.toLowerCase())) return `“${to}” already exists.`;
+    if (!setTags(tags.map((t) => (t.name === from ? { ...t, name: to } : t)))) {
+      return "Could not rename: device storage is full or unavailable.";
+    }
+    window.dispatchEvent(new CustomEvent(TAG_RENAMED_EVENT, { detail: { from, to } }));
   };
 
   const removeTag = (name) => {
@@ -335,7 +345,7 @@ const Tags = ({ onGoToSquad }) => {
 
       <Card
         title={`Your tags (${tags.length})`}
-        description="Group assigns each tag to a lane (G1–G10). Continuous tags start on the 1st tap (minus Before) and end on the 2nd tap (plus After)."
+        description="Tap a name to change it; moments of the current match follow. Group assigns each tag to a lane (G1–G10). Continuous tags start on the 1st tap (minus Before) and end on the 2nd tap (plus After)."
       >
         {deletedTag && (
           <div
@@ -405,9 +415,7 @@ const Tags = ({ onGoToSquad }) => {
                       title={`Change color for ${t.name}`}
                     />
                     <div className="flex-1 min-w-0 flex items-center gap-2">
-                      <span className="truncate font-display font-bold text-lg uppercase tracking-[0.03em]">
-                        {t.name}
-                      </span>
+                      <EditableName value={t.name} label={`Name of ${t.name}`} onSave={(to) => renameTag(t.name, to)} />
                       {t.continuous && (
                         <span className="shrink-0 px-1.5 py-0.5 rounded-sm border border-accent-text text-accent-text font-display font-semibold text-[11px] uppercase tracking-[0.08em] leading-none">
                           CONT

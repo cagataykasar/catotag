@@ -2,6 +2,9 @@ export const TAGS_KEY = "catotag.tags";
 export const PRESETS_KEY = "catotag.tagGroups";
 export const DEFAULTS_KEY = "catotag.defaults";
 
+// Sent with { from, to } when a tag is renamed, so the match in progress follows
+export const TAG_RENAMED_EVENT = "catotag-tag-renamed";
+
 export const DEFAULT_WINDOW = { pre: 5, post: 10 };
 export const MAX_SECONDS = 300;
 export const GROUP_COUNT = 10;

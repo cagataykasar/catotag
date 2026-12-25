@@ -6,6 +6,7 @@ import {
   STARTER_COLS,
   STARTER_FOOTBALL_TAGS,
   TAGS_KEY,
+  TAG_RENAMED_EVENT,
   clipWindow,
   formatTime,
   getTextColor,
@@ -19,14 +20,32 @@ import { MATCH_KEY, newMatchId } from "../lib/sync";
 import useTheme from "../lib/theme";
 import MatchExportSheet from "../components/MatchExportSheet";
 import MatchRuler, { timeRange } from "../components/MatchRuler";
+import BallTouches from "../components/BallTouches";
 import MatchStats from "../components/MatchStats";
 import MomentLabels from "../components/MomentLabels";
 import PlayerPicker from "../components/PlayerPicker";
+import EditableName from "../components/EditableName";
 import ClockGlyph from "../components/ClockGlyph";
 import { buttonClass, sectionTitleClass } from "../components/ui";
-import { countByCode, filterMoments, hasSecondHalf, labelsChanged, matchMinute, matchSummary, tapSecond } from "../lib/moments";
-import { SQUAD_KEY, normalizeSquad, playerLabel, shortPlayerLabel } from "../lib/squad";
-import { downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
+import {
+  addedPlayers,
+  closeTouches,
+  countByCode,
+  filterMoments,
+  hasSecondHalf,
+  isBad,
+  isGood,
+  labelsChanged,
+  matchMinute,
+  matchSummary,
+  momentPlayers,
+  renameMoment,
+  shiftTouches,
+  tapSecond,
+  withPlayerClips,
+} from "../lib/moments";
+import { SQUAD_KEY, normalizeSquad, playerKeyText, playerLabel, shortPlayerLabel } from "../lib/squad";
+import { BALL_CLIPS_KEY, downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
 import { ARCHIVE_KEY, archiveMatch, displayTitle, normalizeArchive } from "../lib/archive";
 import { DownloadIcon, MoonIcon, PauseIcon, PencilIcon, PlayIcon, ResetIcon, StarIcon, SunIcon, XIcon } from "../components/Icons";
 
@@ -38,6 +57,7 @@ const CLOCK_BOUNCE_MS = 400;
 const HALF_TIME_MS = 20 * 60 * 1000;
 const stripButtonClass =
   "shrink-0 h-11 px-2 rounded font-display font-bold text-base uppercase tracking-wider text-fg hover:bg-paused/20";
+const last = (list) => list?.[list.length - 1];
 const NO_FILTER = { half: 0, starredOnly: false };
 
 // Restore the in-progress match (tags, clock, teams) saved on every change
@@ -78,6 +98,9 @@ const summarizeArchiveChanges = (archived, live) => {
   const delta = live.instances.length - archived.instances.length;
   if (delta > 0) return `${delta} new ${delta === 1 ? "moment" : "moments"}`;
   if (delta < 0) return `${Math.abs(delta)} ${Math.abs(delta) === 1 ? "moment" : "moments"} removed`;
+  if (live.instances.some((inst, i) => inst.uid === archived.instances[i].uid && inst.code !== archived.instances[i].code)) {
+    return "Moment names updated";
+  }
   const sameClips = live.instances.every((inst, i) => {
     const a = archived.instances[i];
     return a && a.code === inst.code && a.start === inst.start && a.end === inst.end;
@@ -97,6 +120,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const [defaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
   const [layout, setLayout] = useStoredState(LAYOUT_KEY, DEFAULT_LAYOUT, normalizeLayout);
   const [archive] = useStoredState(ARCHIVE_KEY, [], normalizeArchive);
+  const [ballClips, setBallClips] = useStoredState(BALL_CLIPS_KEY, false, Boolean);
   const [squad] = useStoredState(SQUAD_KEY, [], normalizeSquad);
   const [theme, setTheme] = useTheme();
   const [matchId, setMatchId] = useState(() => saved?.id || newMatchId());
@@ -129,10 +153,12 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const showToast = (t) => setToast({ ...t, id: ++toastSeqRef.current });
   const recentTagsRef = useRef(new Map());
   const continuousBounceRef = useRef(new Map());
+  const passTapRef = useRef({}); // latest tap on a player of a running tag
   const [activeTags, setActiveTags] = useState(saved?.activeTags || {});
   const [pendingTag, setPendingTag] = useState(null);
   const [retroArmed, setRetroArmed] = useState(false);
   const [picker, setPicker] = useState(null); // { uid, justTagged } of the moment waiting for a player
+  const [ballHidden, setBallHidden] = useState(false); // the player keys of a running continuous tag
   const [glyph, setGlyph] = useState({ kind: null, n: 0 });
   const clockTapRef = useRef(-Infinity);
 
@@ -347,6 +373,20 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     };
   }, [matchId, teamA, teamB]);
 
+  // A tag renamed on the Tags page takes its moments and a running recording along
+  useEffect(() => {
+    const onRename = ({ detail: { from, to } }) => {
+      setInstances((prev) => prev.map((i) => (i.code === from.toUpperCase() ? renameMoment(i, to) : i)));
+      setActiveTags((prev) =>
+        Object.fromEntries(Object.entries(prev).map(([key, a]) => (key === from ? [to, { ...a, name: to }] : [key, a])))
+      );
+      setPendingTag(null);
+      setToast(null); // it may name the tag, or undo by its old name
+    };
+    window.addEventListener(TAG_RENAMED_EVENT, onRename);
+    return () => window.removeEventListener(TAG_RENAMED_EVENT, onRename);
+  }, []);
+
   // Autosave the whole match on every change so a killed/reloaded tab loses nothing
   useEffect(() => {
     selfWriteRef.current = true;
@@ -402,14 +442,14 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   // The moment is already stored: the picker only adds the player, and the next tag tap closes it
   const askPlayer = (tag, inst) => setPicker(tag.player && squad.length > 0 ? { uid: inst.uid, justTagged: true } : null);
 
+  // A moment takes several players: each tap adds or removes one, and the list stays open until Done
+  // or the next tag. Players tapped on the ball belong to the moment and stay.
   const assignPlayer = (inst, { id, number, name }) => {
-    updateInstance(inst.uid, { player: { id, number, name } });
-    setPicker(null);
-    showMomentToast(
-      inst,
-      inst.code,
-      picker?.justTagged ? undefined : () => updateInstance(inst.uid, { player: inst.player || null })
-    );
+    if (inst.touches?.some((t) => t.player.id === id)) return;
+    const added = addedPlayers(inst);
+    const players = added.some((p) => p.id === id) ? added.filter((p) => p.id !== id) : [...added, { id, number, name }];
+    updateInstance(inst.uid, { player: null, players });
+    if (picker?.justTagged) showMomentToast(inst, inst.code);
   };
 
   const nudgeInstance = (uid, deltaSec) => {
@@ -420,7 +460,13 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
         const nextTap = Math.max(0, parseFloat((tapSecond(inst) + deltaSec).toFixed(3)));
         const nextStart = Math.max(0, parseFloat((Number(inst.start) + deltaSec).toFixed(3)));
         const nextEnd = parseFloat(Math.max(nextStart + 1, Number(inst.end) + deltaSec, duration).toFixed(3));
-        return { ...inst, tapAt: nextTap, start: nextStart, end: nextEnd };
+        return {
+          ...inst,
+          tapAt: nextTap,
+          start: nextStart,
+          end: nextEnd,
+          ...(inst.touches && { touches: shiftTouches(inst.touches, deltaSec) }),
+        };
       })
     );
   };
@@ -463,8 +509,10 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       pre,
       post,
       tapAt,
+      ...(tag.player && { player: true, touches: [] }),
       ...(period === 2 && { period }),
     };
+    setBallHidden(false);
     continuousBounceRef.current.set(tag.name, performance.now());
     setPicker(null);
     setActiveTags((prev) => ({ ...prev, [tag.name]: entry }));
@@ -485,6 +533,32 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     });
   };
 
+  // The ball went to this player: noted in every running tag that asks for players.
+  // Tapping the player who has it ends the spell, and nobody has the ball until the next tap.
+  const passTo = ({ id, number, name }) => {
+    const now = performance.now();
+    if (passTapRef.current.id === id && now - passTapRef.current.at < 350) return; // an accidental double tap
+    passTapRef.current = { id, at: now };
+    const stops = ballTouch?.player?.id === id;
+    const touch = { player: stops ? null : { id, number, name }, at: getElapsedMs() / 1000 };
+    const mapFollowed = (fn) =>
+      setActiveTags((prev) =>
+        Object.fromEntries(Object.entries(prev).map(([key, a]) => [key, a.player ? { ...a, touches: fn(a.touches || []) } : a]))
+      );
+    mapFollowed((touches) => ((last(touches)?.player?.id === id) === stops ? [...touches, touch] : touches));
+    if (navigator.vibrate) navigator.vibrate(20);
+    const who = shortPlayerLabel({ number, name });
+    showToast({
+      color: ballTag.color,
+      title: stops ? `Stopped: ${who}` : `Ball: ${who}`,
+      detail: `${stops ? "at" : "from"} ${formatTime(touch.at * 1000)}`,
+      undo: () => {
+        passTapRef.current = {};
+        mapFollowed((touches) => touches.filter((t) => t !== touch));
+      },
+    });
+  };
+
   const stopContinuousTag = (tag) => {
     const active = activeTags[tag.name];
     if (!active) return;
@@ -496,6 +570,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     const start = Math.max(0, parseFloat((active.tapAt - active.pre).toFixed(3)));
     const end = parseFloat(Math.max(start + 1, nowSec + post).toFixed(3));
     const code = (active.name || "").toUpperCase();
+    const touches = closeTouches(active.touches, nowSec);
     const inst = {
       uid: nextUidRef.current++,
       code,
@@ -508,6 +583,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       end,
       label: { group: "Event", text: code },
       time_iso: new Date().toISOString(),
+      ...(touches.length > 0 && { touches }),
       ...(active.period === 2 && { period: 2 }),
     };
     setActiveTags((prev) => {
@@ -521,7 +597,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     setFlash((f) => ({ name: tag.name, n: f.n + 1 }));
     const durSec = Math.max(1, Math.round(end - start));
     showMomentToast(inst, `${code} (${durSec}s)`);
-    askPlayer(tag, inst);
+    if (touches.length > 0) setPicker(null); // the players are known already
+    else askPlayer(tag, inst);
   };
 
   const handleTagClick = (tag) => {
@@ -621,14 +698,15 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     starredOnly: exportFilter.starredOnly && instances.some((i) => i.starred),
   };
   const exportMoments = filterMoments(instances, activeFilter);
+  const xmlMoments = ballClips ? withPlayerClips(exportMoments) : exportMoments;
   const handleDownloadXml = () => {
     if (offsetError) return;
-    if (downloadXml(exportMoments, teamA, teamB, undefined, videoOffset, hasHalves)) saveToArchiveNow();
+    if (downloadXml(xmlMoments, teamA, teamB, undefined, videoOffset, hasHalves)) saveToArchiveNow();
   };
 
   const handleShareXml = async () => {
     if (offsetError) return;
-    const result = await shareXml(exportMoments, teamA, teamB, undefined, videoOffset, hasHalves);
+    const result = await shareXml(xmlMoments, teamA, teamB, undefined, videoOffset, hasHalves);
     if (result === "shared") saveToArchiveNow("XML shared");
     if (result === "failed") {
       setExportStatus({ title: "Sharing failed", detail: "Download the file and attach it in your chat app instead." });
@@ -689,8 +767,12 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const visibleLog = showAllLog ? newestFirst : newestFirst.slice(0, LOG_PREVIEW);
   const latestMoment = newestFirst[0];
   const activeContinuousList = Object.values(activeTags);
+  const ballTags = squad.length > 0 ? activeContinuousList.filter((a) => a.player) : [];
+  const ballTag = last(ballTags); // the latest one names the panel
+  const ballTouch = last(ballTag?.touches);
   const toastMoment = toast?.uid !== undefined ? instances.find((i) => i.uid === toast.uid) : null;
   const pickerMoment = picker ? instances.find((i) => i.uid === picker.uid) : null;
+  const showBall = !pickerMoment && !!ballTag && !ballHidden;
   const needsSquad = squad.length === 0 && tagTypes.some((t) => t.player);
 
   return (
@@ -825,8 +907,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                 />
                 <span className="font-display text-base font-bold uppercase truncate">
                   {toast.title}
-                  {toastMoment?.player && (
-                    <span className="text-accent-text normal-case"> {shortPlayerLabel(toastMoment.player)}</span>
+                  {toastMoment && addedPlayers(toastMoment).length > 0 && (
+                    <span className="text-accent-text normal-case"> {addedPlayers(toastMoment).map(shortPlayerLabel).join(", ")}</span>
                   )}
                 </span>
                 <span
@@ -912,6 +994,11 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                     "Ready · press Start or tap any key"
                   )}
                 </div>
+                {ballTag && ballHidden && (
+                  <button type="button" onClick={() => setBallHidden(false)} className={stripButtonClass}>
+                    Players
+                  </button>
+                )}
                 {tagTypes.length > 0 && (
                   <button
                     type="button"
@@ -1165,11 +1252,22 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
           <section className="border-t border-ink-700 pt-2 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
             {pickerMoment && (
               <PlayerPicker
-                moment={pickerMoment}
+                moment={{ ...pickerMoment, players: [...momentPlayers(pickerMoment).values()] }}
+                skipLabel={picker.justTagged && momentPlayers(pickerMoment).size === 0 ? "Skip" : "Done"}
                 minute={matchMinute(pickerMoment)}
                 squad={squad}
                 onPick={(player) => assignPlayer(pickerMoment, player)}
                 onSkip={() => setPicker(null)}
+              />
+            )}
+            {showBall && (
+              <PlayerPicker
+                moment={{ uid: ballTag.name, code: ballTag.name, color: ballTag.color, player: ballTouch?.player }}
+                squad={squad}
+                onPick={passTo}
+                onSkip={() => setBallHidden(true)}
+                skipLabel="Hide"
+                heldSec={ballTouch?.player ? Math.max(0, Math.floor(elapsedMs / 1000 - ballTouch.at)) : null}
               />
             )}
             <div className="flex items-center gap-2">
@@ -1218,12 +1316,14 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                           <span className="flex-1 min-w-0">
                             <span className="flex items-center gap-1.5">
                               <span className="truncate font-display font-bold text-lg uppercase leading-tight">{inst.code}</span>
-                              {inst.outcome && (
-                                <span
-                                  className={`shrink-0 font-bold leading-none ${inst.outcome === "good" ? "text-good" : "text-live"}`}
-                                  aria-label={inst.outcome === "good" ? "Good" : "Bad"}
-                                >
-                                  {inst.outcome === "good" ? "+" : "−"}
+                              {isGood(inst) && (
+                                <span className="shrink-0 font-bold leading-none text-good" aria-label="Good">
+                                  +
+                                </span>
+                              )}
+                              {isBad(inst) && (
+                                <span className="shrink-0 font-bold leading-none text-live" aria-label="Bad">
+                                  −
                                 </span>
                               )}
                               {inst.continuous && (
@@ -1232,8 +1332,19 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                                 </span>
                               )}
                             </span>
-                            {inst.player && (
-                              <span className="block truncate text-xs text-ink-200">{playerLabel(inst.player)}</span>
+                            {addedPlayers(inst).length > 0 && (
+                              <span className="block truncate text-xs text-ink-200">{addedPlayers(inst).map(playerLabel).join(", ")}</span>
+                            )}
+                            {inst.touches?.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingUid(isEditing ? null : inst.uid)}
+                                aria-expanded={isEditing}
+                                aria-label={`Who had the ball in ${inst.code}`}
+                                className="block w-full min-h-[44px] -mt-2 text-left truncate text-xs text-ink-200 hover:text-fg"
+                              >
+                                {inst.touches.map((t) => playerKeyText(t.player).big).join(" › ")}
+                              </button>
                             )}
                           </span>
                           <button
@@ -1252,7 +1363,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                             onClick={() => setEditingUid(isEditing ? null : inst.uid)}
                             aria-expanded={isEditing}
                             aria-label={`Edit ${inst.code} (${timeRange(inst)})`}
-                            title="Edit timing, labels and player"
+                            title="Edit name, timing, labels and players"
                             className="h-11 px-1 rounded text-xs sm:text-sm lg:text-xs text-ink-400 hover:text-fg hover:bg-ink-800 tabular-nums"
                           >
                             {timeRange(inst)}
@@ -1268,6 +1379,17 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                         </div>
                         {isEditing && (
                           <div className="pb-2 pl-10 flex flex-wrap items-center gap-1.5">
+                            <span className="basis-full flex">
+                              <EditableName
+                                value={inst.code}
+                                label={`Name of this ${inst.code} moment`}
+                                onSave={(name) => {
+                                  setInstances((prev) => prev.map((i) => (i.uid === inst.uid ? renameMoment(i, name) : i)));
+                                  setToast(null);
+                                }}
+                              />
+                            </span>
+                            {inst.touches?.length > 0 && <BallTouches moment={inst} />}
                             {[-5, -1, 1, 5].map((d) => (
                               <button
                                 key={d}
@@ -1286,7 +1408,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                                 onClick={() => (squad.length > 0 ? setPicker({ uid: inst.uid }) : onGoToSquad())}
                                 className="h-11 px-2.5 rounded border border-ink-600 text-xs font-semibold hover:bg-ink-800"
                               >
-                                {inst.player ? "Change player" : "Add player"}
+                                Players
                               </button>
                             )}
                             <button
@@ -1319,7 +1441,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       </div>
 
       {/* Lets the last keys scroll clear of the docked player picker on phones */}
-      {pickerMoment && <div className="h-[240px] lg:hidden" aria-hidden="true" />}
+      {(pickerMoment || showBall) && <div className="h-[240px] lg:hidden" aria-hidden="true" />}
 
       {showExport && (
         <MatchExportSheet
@@ -1328,6 +1450,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
           filter={activeFilter}
           setFilter={setExportFilter}
           hasHalves={hasHalves}
+          ballClips={ballClips}
+          setBallClips={setBallClips}
           shareFormat={shareFormat()}
           onShare={handleShareXml}
           canShareText={!!navigator.share}

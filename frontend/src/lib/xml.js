@@ -1,5 +1,8 @@
 import { hasSecondHalf, momentLabels } from "./moments";
 
+// Whether an XML also gets a clip per spell on the ball; chosen in the export sheet, kept on the device
+export const BALL_CLIPS_KEY = "catotag.ballClips";
+
 // Helper to safely encode text for XML
 const escapeXml = (str) =>
   str.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
@@ -26,10 +29,12 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
   xml += "  <ALL_INSTANCES>\n";
 
   alignToVideo(instancesList, offsetSec).forEach((inst, id) => {
-    const code = escapeXml((inst.code ?? "").toString().toUpperCase());
+    // Player names keep their case: upper case would turn a Turkish "i" into "I"
+    const codeText = (value) => escapeXml(inst.keepCase ? value.toString() : value.toString().toUpperCase());
+    const code = codeText(inst.code ?? "");
     const start = Number(inst.start ?? 0).toFixed(3);
     const end = Number(inst.end ?? 0).toFixed(3);
-    const labelText = escapeXml((inst.label?.text ?? inst.code ?? "").toString().toUpperCase());
+    const labelText = codeText(inst.label?.text ?? inst.code ?? "");
 
     xml += "    <instance>\n";
     xml += `      <ID>${id}</ID>\n`;
@@ -40,7 +45,7 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
     xml += "        <group>Event</group>\n";
     xml += `        <text>${labelText}</text>\n`;
     xml += "      </label>\n";
-    // Player, star, outcome and half follow the event label, so importers that read one label see no change
+    // Players, star, outcome and half follow the event label, so importers that read one label see no change
     momentLabels(inst, withHalf).forEach(({ group, text }) => {
       xml += "      <label>\n";
       xml += `        <group>${group}</group>\n`;

@@ -13,7 +13,9 @@ import {
 } from "../lib/archive";
 import { MATCH_KEY } from "../lib/sync";
 import { formatTime } from "../lib/tags";
+import { hasTouches } from "../lib/moments";
 import { alignToVideo, exportXml } from "../lib/xml";
+import PlayerRowsPrompt from "../components/PlayerRowsPrompt";
 import { PageTitle, buttonClass, inputClass } from "../components/ui";
 import { ArchiveIcon, DownloadIcon, PencilIcon, SearchIcon, XIcon } from "../components/Icons";
 
@@ -95,6 +97,7 @@ const EditForm = ({ entry, isCurrent, onDone }) => {
 
 const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false); // whether to add the player rows
   const subtitle = entry.title ? teamsLabel(entry) : "";
   const tags = entry.instances.length;
   const exportable = alignToVideo(entry.instances, entry.videoOffset).length;
@@ -102,10 +105,11 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
 
   if (editing) return <EditForm entry={entry} isCurrent={isCurrent} onDone={() => onEdit(null)} />;
 
-  const download = async () => {
+  const download = async (instances) => {
+    setAsking(false);
     setBusy(true);
     try {
-      await exportXml(entry.instances, entry.teamA, entry.teamB, new Date(entry.createdAt), entry.videoOffset);
+      await exportXml(instances, entry.teamA, entry.teamB, new Date(entry.createdAt), entry.videoOffset);
     } finally {
       setBusy(false);
     }
@@ -119,7 +123,7 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
   };
 
   return (
-    <div className="py-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+    <div className="py-3 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
       <div className="flex-1 min-w-0">
         <div className="font-display font-bold text-xl uppercase tracking-[0.03em] text-fg leading-snug line-clamp-2 break-words">
           {displayTitle(entry)}
@@ -145,7 +149,8 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
         </button>
         <button
           type="button"
-          onClick={download}
+          onClick={() => (hasTouches(entry.instances) ? setAsking(!asking) : download(entry.instances))}
+          aria-expanded={hasTouches(entry.instances) ? asking : undefined}
           disabled={busy || exportable === 0}
           aria-label="Download XML"
           title={exportable === 0 ? "No clips within the video offset" : "Download XML"}
@@ -164,6 +169,7 @@ const ArchiveItem = ({ entry, isCurrent, editing, onEdit }) => {
           <XIcon className="w-4 h-4" />
         </button>
       </div>
+      {asking && <PlayerRowsPrompt instances={entry.instances} onExport={download} onCancel={() => setAsking(false)} />}
     </div>
   );
 };
