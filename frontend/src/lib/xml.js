@@ -48,7 +48,7 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
     // Players, star, outcome and half follow the event label, so importers that read one label see no change
     momentLabels(inst, withHalf).forEach(({ group, text }) => {
       xml += "      <label>\n";
-      if (group) xml += `        <group>${group}</group>\n`;
+      xml += `        <group>${group}</group>\n`;
       xml += `        <text>${escapeXml(text)}</text>\n`;
       xml += "      </label>\n";
     });

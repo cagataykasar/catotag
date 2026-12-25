@@ -94,7 +94,7 @@ The exported file follows the timeline schema used by common video analysis tool
 </file>
 ```
 
-A moment with a player, a star, an outcome or a marked half carries further `label` elements after the `Event` label, with the groups `Player` and `Half`. The star is exported as `Heart`, *good* as `Smile` and *bad* as `Frown`, the names LiveTag Pro uses for its own marks; these labels have no group:
+A moment with a player, a star, an outcome or a marked half carries further `label` elements after the `Event` label, with the groups `Player`, `Label` and `Half`. In the group `Label`, the star is `Heart`, *good* is `Smile` and *bad* is `Frown`, as LiveTag Pro writes its own marks:
 
 ```xml
       <label>
