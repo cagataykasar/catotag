@@ -118,9 +118,17 @@ test("touches count each player once per moment and add up the time on the ball"
   expect(momentLabels(buildUp).map((l) => `${l.group}: ${l.text}`)).toEqual([
     "Player: 10 Arda Güler",
     "Player: 11 Kenan Yıldız",
-    "On ball: 10 Arda Güler 01:05-01:09",
-    "On ball: 11 Kenan Yıldız 01:09-01:12",
-    "On ball: 10 Arda Güler 01:12-01:15",
+    "On ball 1: 10 Arda Güler 01:05-01:09",
+    "On ball 2: 11 Kenan Yıldız 01:09-01:12",
+    "On ball 3: 10 Arda Güler 01:12-01:15",
   ]);
   expect(matchSummary({ instances: [buildUp], elapsedMs: 0 })).toContain("10 Arda Güler: BUILD-UP 1 (7s on the ball)");
+});
+
+test("every spell on the ball has its own label group, in order", () => {
+  const touches = Array.from({ length: 11 }, (_, i) => ({ player: i % 2 ? arda : kenan, start: i, end: i + 1 }));
+  const groups = momentLabels(inst("A", 0, { touches })).map((l) => l.group).filter((g) => g !== "Player");
+  expect(groups).toHaveLength(11);
+  expect(new Set(groups).size).toBe(11);
+  expect([...groups].sort()).toEqual(groups);
 });

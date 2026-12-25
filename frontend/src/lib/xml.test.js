@@ -76,5 +76,5 @@ test("a first-half export of a match with two halves still names the half", () =
 test("ball possession is exported in video time", () => {
   const player = { id: "a", number: 10, name: "Arda" };
   const xml = generateXmlFromInstances([{ ...goal, touches: [{ player, start: 12, end: 15 }] }], 60);
-  expect(labels(xml)).toEqual([["Event", "GOAL"], ["Player", "10 Arda"], ["On ball", "10 Arda 01:12-01:15"]]);
+  expect(labels(xml)).toEqual([["Event", "GOAL"], ["Player", "10 Arda"], ["On ball 1", "10 Arda 01:12-01:15"]]);
 });

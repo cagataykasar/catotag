@@ -101,7 +101,7 @@ A moment with a player, a star, an outcome or a marked half carries further `lab
       </label>
 ```
 
-A continuous tag with ball possession has one `Player` label per player involved, and one `On ball` label per spell with its start and end in the video, for example `10 Arda Güler 12:05-12:09`.
+A continuous tag with ball possession has one `Player` label per player involved, and one label per spell with its start and end in the video, for example `10 Arda Güler 12:05-12:09`. The spells use numbered groups (`On ball 1`, `On ball 2`, …), because some editing software keeps only one label per group.
 
 Files are named after the teams and the date, for example `HOME_vs_AWAY_2026-10-25.xml`.
 

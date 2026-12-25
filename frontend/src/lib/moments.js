@@ -59,8 +59,13 @@ export const momentLabels = (inst, withHalf = false) => {
   if (inst.starred) labels.push({ group: "Highlight", text: "Starred" });
   if (inst.outcome) labels.push({ group: "Outcome", text: inst.outcome === "good" ? "Good" : "Bad" });
   if (withHalf) labels.push({ group: "Half", text: periodLabel(inst.period) });
-  for (const t of inst.touches || []) {
-    labels.push({ group: "On ball", text: `${playerLabel(t.player)} ${formatTime(t.start * 1000)}-${formatTime(t.end * 1000)}` });
+  // Editing software may keep only the last label of a group, so every spell gets its own numbered
+  // group; the leading zero keeps ten or more spells in order where groups are sorted by name.
+  const touches = inst.touches || [];
+  const digits = String(touches.length).length;
+  for (const [i, t] of touches.entries()) {
+    const group = `On ball ${String(i + 1).padStart(digits, "0")}`;
+    labels.push({ group, text: `${playerLabel(t.player)} ${formatTime(t.start * 1000)}-${formatTime(t.end * 1000)}` });
   }
   return labels;
 };
