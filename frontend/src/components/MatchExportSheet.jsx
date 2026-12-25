@@ -17,6 +17,8 @@ const MatchExportSheet = ({
   filter = { half: 0, starredOnly: false },
   setFilter,
   hasHalves: hasHalvesProp,
+  ballClips = false,
+  setBallClips,
   teamA,
   setTeamA,
   teamB,
@@ -55,6 +57,9 @@ const MatchExportSheet = ({
   const firstOriginal = firstExported
     ? sourceMoments.find((i) => i.uid === firstExported.uid) || firstExported
     : null;
+
+  // Tags whose spells on the ball can become clips of their own
+  const ballCodes = [...new Set(sourceMoments.filter((i) => i.touches?.length).map((i) => i.code))];
 
   const hasHalves = hasHalvesProp ?? hasSecondHalf(instances);
   const starredCount = instances.filter((i) => i.starred).length;
@@ -176,6 +181,32 @@ const MatchExportSheet = ({
               </p>
             )}
           </div>
+        )}
+
+        {setBallClips && ballCodes.length > 0 && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ballClips}
+            aria-label="Ball possession clips"
+            aria-describedby="ball-clips-hint"
+            onClick={() => setBallClips(!ballClips)}
+            className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded border text-left transition ${
+              ballClips ? "border-accent-text bg-accent/15" : "border-ink-600 bg-ink-950 hover:bg-ink-800"
+            }`}
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block font-display font-bold text-base uppercase tracking-[0.04em] leading-tight">
+                Ball possession clips
+              </span>
+              <span id="ball-clips-hint" className="block text-xs text-ink-400 leading-tight mt-0.5 break-words">
+                One short clip per player on the ball, together in {ballCodes.map((c) => `“${c} ON BALL”`).join(", ")}.
+              </span>
+            </span>
+            <span className={`shrink-0 font-display font-bold text-base uppercase ${ballClips ? "text-accent-text" : "text-ink-400"}`}>
+              {ballClips ? "On" : "Off"}
+            </span>
+          </button>
         )}
 
         <div className="border-y border-ink-700 py-1.5">

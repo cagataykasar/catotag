@@ -35,9 +35,10 @@ import {
   matchSummary,
   shiftTouches,
   tapSecond,
+  withBallClips,
 } from "../lib/moments";
 import { SQUAD_KEY, normalizeSquad, playerKeyText, playerLabel, shortPlayerLabel } from "../lib/squad";
-import { downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
+import { BALL_CLIPS_KEY, downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
 import { ARCHIVE_KEY, archiveMatch, displayTitle, normalizeArchive } from "../lib/archive";
 import { DownloadIcon, MoonIcon, PauseIcon, PencilIcon, PlayIcon, ResetIcon, StarIcon, SunIcon, XIcon } from "../components/Icons";
 
@@ -109,6 +110,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const [defaults] = useStoredState(DEFAULTS_KEY, DEFAULT_WINDOW, normalizeDefaults);
   const [layout, setLayout] = useStoredState(LAYOUT_KEY, DEFAULT_LAYOUT, normalizeLayout);
   const [archive] = useStoredState(ARCHIVE_KEY, [], normalizeArchive);
+  const [ballClips, setBallClips] = useStoredState(BALL_CLIPS_KEY, false, Boolean);
   const [squad] = useStoredState(SQUAD_KEY, [], normalizeSquad);
   const [theme, setTheme] = useTheme();
   const [matchId, setMatchId] = useState(() => saved?.id || newMatchId());
@@ -663,14 +665,15 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     starredOnly: exportFilter.starredOnly && instances.some((i) => i.starred),
   };
   const exportMoments = filterMoments(instances, activeFilter);
+  const xmlMoments = ballClips ? withBallClips(exportMoments) : exportMoments;
   const handleDownloadXml = () => {
     if (offsetError) return;
-    if (downloadXml(exportMoments, teamA, teamB, undefined, videoOffset, hasHalves)) saveToArchiveNow();
+    if (downloadXml(xmlMoments, teamA, teamB, undefined, videoOffset, hasHalves)) saveToArchiveNow();
   };
 
   const handleShareXml = async () => {
     if (offsetError) return;
-    const result = await shareXml(exportMoments, teamA, teamB, undefined, videoOffset, hasHalves);
+    const result = await shareXml(xmlMoments, teamA, teamB, undefined, videoOffset, hasHalves);
     if (result === "shared") saveToArchiveNow("XML shared");
     if (result === "failed") {
       setExportStatus({ title: "Sharing failed", detail: "Download the file and attach it in your chat app instead." });
@@ -1401,6 +1404,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
           filter={activeFilter}
           setFilter={setExportFilter}
           hasHalves={hasHalves}
+          ballClips={ballClips}
+          setBallClips={setBallClips}
           shareFormat={shareFormat()}
           onShare={handleShareXml}
           canShareText={!!navigator.share}

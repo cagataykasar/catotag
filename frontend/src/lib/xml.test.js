@@ -1,3 +1,4 @@
+import { withBallClips } from "./moments";
 import { generateXmlFromInstances, shareFormat, shareText, shareXml } from "./xml";
 
 const goal = { uid: 1, code: "GOAL", start: 10, end: 20, label: { group: "Event", text: "GOAL" } };
@@ -77,4 +78,22 @@ test("ball possession is exported in video time", () => {
   const player = { id: "a", number: 10, name: "Arda" };
   const xml = generateXmlFromInstances([{ ...goal, touches: [{ player, start: 12, end: 15 }] }], 60);
   expect(labels(xml)).toEqual([["Event", "GOAL"], ["Player", "10 Arda"], ["On ball 1", "10 Arda 01:12-01:15"]]);
+});
+
+test("ball possession clips follow their moment under one code, in video time", () => {
+  const arda = { id: "a", number: 10, name: "Arda" };
+  const kenan = { id: "k", number: 11, name: "Kenan" };
+  const touches = [{ player: arda, start: 12, end: 15 }, { player: kenan, start: 15, end: 18 }];
+  const xml = generateXmlFromInstances(withBallClips([{ ...goal, touches, starred: true }, goal]), 60);
+  const clips = [...parse(xml).querySelectorAll("instance")].map((i) =>
+    ["code", "start", "end"].map((tag) => i.querySelector(tag).textContent)
+  );
+  expect(clips).toEqual([
+    ["GOAL", "70.000", "80.000"],
+    ["GOAL ON BALL", "72.000", "75.000"],
+    ["GOAL ON BALL", "75.000", "78.000"],
+    ["GOAL", "70.000", "80.000"],
+  ]);
+  const second = parse(xml).querySelectorAll("instance")[1];
+  expect([...second.querySelectorAll("label text")].map((t) => t.textContent)).toEqual(["GOAL ON BALL", "10 Arda"]);
 });

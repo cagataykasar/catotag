@@ -37,6 +37,7 @@ It is designed for match analysts who record a match on camera. While the record
 ### Export and video alignment
 - The XML is exported from a dedicated export sheet with the team names. It can be limited to one half or to starred moments; the archive always keeps the full match.
 - The share button opens the system share sheet with the file. Chromium-based browsers do not allow sharing `.xml` files, so on Android the same content is shared as `.txt` and has to be renamed to `.xml` before importing. Where files cannot be shared, the file is downloaded.
+- *Ball possession clips* adds a short clip for every spell on the ball, so the editing software can jump straight to it. The clips of a tag share one code, for example `BUILD-UP ON BALL`, and each carries its `Player` label. The choice is kept on the device and also applies to exports from the archive and the account.
 - *Share summary* sends the totals per tag and per player and the starred moments as text, or copies them where there is no share sheet.
 - If the camera and the clock did not start together, a video offset ("camera started before/after the clock by m:ss") shifts every clip in the exported XML. The sheet previews where the first clip lands in the video, and clips that end before the recording starts are left out. The offset is saved with the match and used again when it is re-exported from the archive or the account.
 

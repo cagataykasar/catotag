@@ -34,6 +34,20 @@ export const shiftTouches = (touches, deltaSec) =>
 
 export const touchSeconds = (touch) => Math.max(1, Math.round(touch.end - touch.start));
 
+// Labels hold plain text, so editing software can only jump to a clip. This adds one clip per spell
+// on the ball, all under one code per tag ("BUILD-UP ON BALL") so they share a single timeline row.
+export const withBallClips = (instances) =>
+  instances.flatMap((inst) => [
+    inst,
+    ...(inst.touches || []).map(({ player, start, end }) => ({
+      code: `${inst.code} ON BALL`,
+      player,
+      start,
+      end,
+      ...(inst.period === 2 && { period: 2 }),
+    })),
+  ]);
+
 // Everyone involved in a moment, each player once
 const momentPlayers = (inst) => {
   const players = new Map();
