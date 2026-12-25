@@ -92,8 +92,9 @@ export const filterMoments = (instances, { half = 0, starredOnly = false } = {})
 export const momentLabels = (inst, withHalf = false) => {
   const labels = [];
   for (const player of momentPlayers(inst).keys()) labels.push({ group: "Player", text: player });
-  if (inst.starred) labels.push({ group: "Highlight", text: "Starred" });
-  if (inst.outcome) labels.push({ group: "Outcome", text: inst.outcome === "good" ? "Good" : "Bad" });
+  // LiveTag Pro has its own Heart, Smile and Frown labels, which it lists without a group
+  if (inst.starred) labels.push({ text: "Heart" });
+  if (inst.outcome) labels.push({ text: inst.outcome === "good" ? "Smile" : "Frown" });
   if (withHalf) labels.push({ group: "Half", text: periodLabel(inst.period) });
   return labels;
 };

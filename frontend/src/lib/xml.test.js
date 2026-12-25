@@ -4,7 +4,7 @@ import { generateXmlFromInstances, shareFormat, shareText, shareXml } from "./xm
 const goal = { uid: 1, code: "GOAL", start: 10, end: 20, label: { group: "Event", text: "GOAL" } };
 const parse = (xml) => new DOMParser().parseFromString(xml, "application/xml");
 const labels = (xml) =>
-  [...parse(xml).querySelectorAll("label")].map((l) => [l.querySelector("group").textContent, l.querySelector("text").textContent]);
+  [...parse(xml).querySelectorAll("label")].map((l) => [l.querySelector("group")?.textContent, l.querySelector("text").textContent]);
 
 const setNavigator = (props) =>
   Object.entries(props).forEach(([key, value]) => Object.defineProperty(navigator, key, { value, configurable: true }));
@@ -28,8 +28,8 @@ test("extra labels follow the event label and are escaped", () => {
   expect(labels(xml)).toEqual([
     ["Event", "GOAL"],
     ["Player", "10 O'Neil <b> & Co"],
-    ["Highlight", "Starred"],
-    ["Outcome", "Bad"],
+    [undefined, "Heart"],
+    [undefined, "Frown"],
     ["Half", "2nd half"],
   ]);
 });

@@ -33,8 +33,8 @@ test("countByCode counts every tagged moment", () => {
 test("momentLabels lists only the labels a moment has", () => {
   expect(momentLabels(list[0])).toEqual([
     { group: "Player", text: "10 Arda Güler" },
-    { group: "Highlight", text: "Starred" },
-    { group: "Outcome", text: "Good" },
+    { text: "Heart" },
+    { text: "Smile" },
   ]);
   expect(momentLabels(list[3])).toEqual([]);
   expect(momentLabels(inst("A", 1, { period: 2 }), true)).toEqual([{ group: "Half", text: "2nd half" }]);
