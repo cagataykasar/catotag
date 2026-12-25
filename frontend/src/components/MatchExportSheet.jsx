@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hasSecondHalf } from "../lib/moments";
+import { hasSecondHalf, hasTouches } from "../lib/moments";
 import { formatTime } from "../lib/tags";
 import { alignToVideo, buildFileName } from "../lib/xml";
 import { buttonClass, inputClass, sectionTitleClass } from "./ui";
@@ -57,8 +57,6 @@ const MatchExportSheet = ({
   const firstOriginal = firstExported
     ? sourceMoments.find((i) => i.uid === firstExported.uid) || firstExported
     : null;
-
-  const hasTouches = sourceMoments.some((i) => i.touches?.length);
 
   const hasHalves = hasHalvesProp ?? hasSecondHalf(instances);
   const starredCount = instances.filter((i) => i.starred).length;
@@ -182,7 +180,7 @@ const MatchExportSheet = ({
           </div>
         )}
 
-        {setBallClips && hasTouches && (
+        {setBallClips && hasTouches(sourceMoments) && (
           <button
             type="button"
             role="switch"

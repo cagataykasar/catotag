@@ -1,5 +1,4 @@
-import { hasSecondHalf, momentLabels, withPlayerClips } from "./moments";
-import { readStored } from "./useStoredState";
+import { hasSecondHalf, momentLabels } from "./moments";
 
 // Whether an XML also gets a clip per spell on the ball; chosen in the export sheet, kept on the device
 export const BALL_CLIPS_KEY = "catotag.ballClips";
@@ -157,8 +156,7 @@ export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0, withHa
 
 // One button for both (archive and account lists): share sheet on phones that take .xml, download otherwise.
 // Resolves to false when cancelled or failed.
-export const exportXml = async (instances, ...rest) => {
-  const args = [readStored(BALL_CLIPS_KEY, false) ? withPlayerClips(instances) : instances, ...rest];
+export const exportXml = async (...args) => {
   if (isTouch() && shareFormat() === "xml") {
     const result = await shareXml(...args);
     if (result !== "failed") return result === "shared";

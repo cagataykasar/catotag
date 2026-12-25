@@ -2,8 +2,7 @@ import { formatTime } from "./tags";
 import { playerLabel } from "./squad";
 
 // A tagged moment ("instance") may carry, on top of its code and clip range:
-//   player:  { id, number, name } copied from the squad when it was assigned
-//   players: more players, added by hand to a continuous moment
+//   players: [{ id, number, name }] assigned by hand; older saves have a single `player` instead
 //   starred: a key moment
 //   outcome: "good" | "bad"
 //   period:  2 when it was tagged in the second half
@@ -71,6 +70,14 @@ export const momentPlayers = (inst) => {
     if (key && !players.has(key)) players.set(key, p);
   }
   return players;
+};
+
+export const hasTouches = (instances) => instances.some((i) => i.touches?.length > 0);
+
+// The code is what counts and exports go by; the event label repeats it
+export const renameMoment = (inst, name) => {
+  const code = name.toUpperCase();
+  return { ...inst, code, tagName: name, label: { group: "Event", text: code } };
 };
 
 export const hasSecondHalf = (instances) => instances.some((i) => i.period === 2);

@@ -6,6 +6,7 @@ import {
   matchSummary,
   momentLabels,
   playerStats,
+  renameMoment,
   shiftTouches,
   tagStats,
   withPlayerClips,
@@ -154,4 +155,9 @@ test("withPlayerClips puts all spells of a player under one code and merges doub
     ["10 Arda Güler", 50, 52],
     ["11 Kenan Yıldız", 13, 15],
   ]);
+});
+
+test("renameMoment changes the code and the exported event label together", () => {
+  const renamed = renameMoment(inst("SHOT", 65, { starred: true }), "Header");
+  expect(renamed).toMatchObject({ code: "HEADER", tagName: "Header", label: { group: "Event", text: "HEADER" }, starred: true, start: 60 });
 });

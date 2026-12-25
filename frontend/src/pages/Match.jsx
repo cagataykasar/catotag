@@ -6,6 +6,7 @@ import {
   STARTER_COLS,
   STARTER_FOOTBALL_TAGS,
   TAGS_KEY,
+  TAG_RENAMED_EVENT,
   clipWindow,
   formatTime,
   getTextColor,
@@ -23,6 +24,7 @@ import BallTouches from "../components/BallTouches";
 import MatchStats from "../components/MatchStats";
 import MomentLabels from "../components/MomentLabels";
 import PlayerPicker from "../components/PlayerPicker";
+import EditableName from "../components/EditableName";
 import ClockGlyph from "../components/ClockGlyph";
 import { buttonClass, sectionTitleClass } from "../components/ui";
 import {
@@ -35,6 +37,7 @@ import {
   matchMinute,
   matchSummary,
   momentPlayers,
+  renameMoment,
   shiftTouches,
   tapSecond,
   withPlayerClips,
@@ -93,6 +96,9 @@ const summarizeArchiveChanges = (archived, live) => {
   const delta = live.instances.length - archived.instances.length;
   if (delta > 0) return `${delta} new ${delta === 1 ? "moment" : "moments"}`;
   if (delta < 0) return `${Math.abs(delta)} ${Math.abs(delta) === 1 ? "moment" : "moments"} removed`;
+  if (live.instances.some((inst, i) => inst.uid === archived.instances[i].uid && inst.code !== archived.instances[i].code)) {
+    return "Moment names updated";
+  }
   const sameClips = live.instances.every((inst, i) => {
     const a = archived.instances[i];
     return a && a.code === inst.code && a.start === inst.start && a.end === inst.end;
@@ -365,6 +371,20 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     };
   }, [matchId, teamA, teamB]);
 
+  // A tag renamed on the Tags page takes its moments and a running recording along
+  useEffect(() => {
+    const onRename = ({ detail: { from, to } }) => {
+      setInstances((prev) => prev.map((i) => (i.code === from.toUpperCase() ? renameMoment(i, to) : i)));
+      setActiveTags((prev) =>
+        Object.fromEntries(Object.entries(prev).map(([key, a]) => (key === from ? [to, { ...a, name: to }] : [key, a])))
+      );
+      setPendingTag(null);
+      setToast(null); // it may name the tag, or undo by its old name
+    };
+    window.addEventListener(TAG_RENAMED_EVENT, onRename);
+    return () => window.removeEventListener(TAG_RENAMED_EVENT, onRename);
+  }, []);
+
   // Autosave the whole match on every change so a killed/reloaded tab loses nothing
   useEffect(() => {
     selfWriteRef.current = true;
@@ -420,26 +440,17 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   // The moment is already stored: the picker only adds the player, and the next tag tap closes it
   const askPlayer = (tag, inst) => setPicker(tag.player && squad.length > 0 ? { uid: inst.uid, justTagged: true } : null);
 
-  // A continuous moment takes several players: each tap adds or removes one and the list stays open.
-  // Players tapped on the ball belong to the moment and stay.
-  const togglePlayer = (inst, { id, number, name }) => {
+  // A moment takes several players: each tap adds or removes one, and the list stays open until Done
+  // or the next tag. Players tapped on the ball belong to the moment and stay.
+  const assignPlayer = (inst, { id, number, name }) => {
+    if (inst.touches?.some((t) => t.player.id === id)) return;
     const added = addedPlayers(inst);
     const players = added.some((p) => p.id === id) ? added.filter((p) => p.id !== id) : [...added, { id, number, name }];
     updateInstance(inst.uid, { player: null, players });
-  };
-
-  const assignPlayer = (inst, { id, number, name }) => {
-    if (inst.continuous) {
-      if (!inst.touches?.some((t) => t.player.id === id)) togglePlayer(inst, { id, number, name });
-      return;
-    }
-    updateInstance(inst.uid, { player: { id, number, name } });
-    setPicker(null);
-    showMomentToast(
-      inst,
-      inst.code,
-      picker?.justTagged ? undefined : () => updateInstance(inst.uid, { player: inst.player || null })
-    );
+    if (!picker?.justTagged) return;
+    showMomentToast(inst, inst.code);
+    // While the ball is followed its player keys come straight back, so the next pass is not added here
+    if (ballTag) setPicker(null);
   };
 
   const nudgeInstance = (uid, deltaSec) => {
@@ -1242,8 +1253,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
           <section className="border-t border-ink-700 pt-2 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
             {pickerMoment && (
               <PlayerPicker
-                moment={pickerMoment.continuous ? { ...pickerMoment, players: [...momentPlayers(pickerMoment).values()] } : pickerMoment}
-                skipLabel={pickerMoment.continuous ? "Done" : "Skip"}
+                moment={{ ...pickerMoment, players: [...momentPlayers(pickerMoment).values()] }}
+                skipLabel={picker.justTagged && momentPlayers(pickerMoment).size === 0 ? "Skip" : "Done"}
                 minute={matchMinute(pickerMoment)}
                 squad={squad}
                 onPick={(player) => assignPlayer(pickerMoment, player)}
@@ -1351,7 +1362,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                             onClick={() => setEditingUid(isEditing ? null : inst.uid)}
                             aria-expanded={isEditing}
                             aria-label={`Edit ${inst.code} (${timeRange(inst)})`}
-                            title="Edit timing, labels and player"
+                            title="Edit name, timing, labels and players"
                             className="h-11 px-1 rounded text-xs sm:text-sm lg:text-xs text-ink-400 hover:text-fg hover:bg-ink-800 tabular-nums"
                           >
                             {timeRange(inst)}
@@ -1367,6 +1378,16 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                         </div>
                         {isEditing && (
                           <div className="pb-2 pl-10 flex flex-wrap items-center gap-1.5">
+                            <span className="basis-full flex">
+                              <EditableName
+                                value={inst.code}
+                                label={`Name of this ${inst.code} moment`}
+                                onSave={(name) => {
+                                  setInstances((prev) => prev.map((i) => (i.uid === inst.uid ? renameMoment(i, name) : i)));
+                                  setToast(null);
+                                }}
+                              />
+                            </span>
                             {inst.touches?.length > 0 && <BallTouches moment={inst} />}
                             {[-5, -1, 1, 5].map((d) => (
                               <button
@@ -1386,7 +1407,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                                 onClick={() => (squad.length > 0 ? setPicker({ uid: inst.uid }) : onGoToSquad())}
                                 className="h-11 px-2.5 rounded border border-ink-600 text-xs font-semibold hover:bg-ink-800"
                               >
-                                {inst.continuous ? "Players" : inst.player ? "Change player" : "Add player"}
+                                Players
                               </button>
                             )}
                             <button
