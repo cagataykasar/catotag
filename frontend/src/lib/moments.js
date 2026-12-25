@@ -14,14 +14,14 @@ import { playerLabel } from "./squad";
 export const tapSecond = (inst) => inst.tapAt ?? inst.start;
 export const matchMinute = (inst) => Math.floor(tapSecond(inst) / 60) + 1;
 
-// While a continuous tag records, every player tap is kept as { player, at }. The ball stays with
-// that player until the next tap or the stop. Stretches without any length are left out: a tap
+// While a continuous tag records, every player tap is kept as { player, at }, with player null
+// when the ball left them for nobody. A spell lasts until the next tap or the stop. Stretches without any length are left out: a tap
 // corrected while the clock stood still, or one overtaken by a clock correction.
 export const closeTouches = (taps = [], stopAt) => {
   const round = (sec) => parseFloat(sec.toFixed(3));
   return taps
     .map(({ player, at }, i) => ({ player, start: round(at), end: round(Math.min(stopAt, taps[i + 1]?.at ?? stopAt)) }))
-    .filter((t) => t.end > t.start);
+    .filter((t) => t.player && t.end > t.start);
 };
 
 export const shiftTouches = (touches, deltaSec) =>
@@ -35,20 +35,30 @@ export const shiftTouches = (touches, deltaSec) =>
 
 export const touchSeconds = (touch) => Math.max(1, Math.round(touch.end - touch.start));
 
-// Labels hold plain text, so editing software can only jump to a clip. The moment itself only
-// names its players; this adds one clip per spell on the ball, all under one code per tag
-// ("BUILD-UP ON BALL") so they share a single timeline row.
-export const withBallClips = (instances) =>
-  instances.flatMap((inst) => [
-    inst,
-    ...(inst.touches || []).map(({ player, start, end }) => ({
-      code: `${inst.code} ON BALL`,
-      player,
-      start,
-      end,
-      ...(inst.period === 2 && { period: 2 }),
-    })),
-  ]);
+// Labels hold plain text, so editing software can only jump to a clip. The moments themselves only
+// name their players; this adds a clip per spell on the ball. Its code is the player, as written in
+// the squad, so everything a player did on the ball in the match shares one timeline row.
+export const withPlayerClips = (instances) => {
+  const rows = new Map();
+  for (const { touches = [], period } of instances) {
+    for (const { player, start, end } of touches) {
+      const code = playerLabel(player);
+      if (!rows.has(code)) rows.set(code, []);
+      rows.get(code).push({ code, keepCase: true, player, start, end, ...(period === 2 && { period }) });
+    }
+  }
+  const clips = [...rows.values()].flatMap((row) => {
+    const merged = [];
+    for (const clip of row.sort((a, b) => a.start - b.start)) {
+      const previous = merged[merged.length - 1];
+      // Two tags recording at once hold the same spell
+      if (previous && clip.start < previous.end) previous.end = Math.max(previous.end, clip.end);
+      else merged.push(clip);
+    }
+    return merged;
+  });
+  return [...instances, ...clips];
+};
 
 // Assigned by hand, as opposed to tapped while the ball was moving
 export const addedPlayers = (inst) => [inst.player, ...(inst.players || [])].filter(Boolean);

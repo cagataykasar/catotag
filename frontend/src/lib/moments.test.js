@@ -8,6 +8,7 @@ import {
   playerStats,
   shiftTouches,
   tagStats,
+  withPlayerClips,
 } from "./moments";
 
 const arda = { id: "a", number: 10, name: "Arda Güler" };
@@ -127,4 +128,30 @@ test("players added by hand join those tapped on the ball, each once", () => {
   const moment = inst("BUILD-UP", 65, { touches, players: [kenan, arda] });
   expect(momentLabels(moment).map((l) => l.text).sort()).toEqual(["10 Arda Güler", "11 Kenan Yıldız"]);
   expect(labelsChanged(moment, { ...moment, players: [] })).toBe(true);
+});
+
+test("a tap without a player ends the spell and leaves the ball with nobody", () => {
+  const taps = [{ player: arda, at: 10 }, { player: null, at: 13 }, { player: arda, at: 20 }];
+  expect(closeTouches(taps, 23)).toEqual([
+    { player: arda, start: 10, end: 13 },
+    { player: arda, start: 20, end: 23 },
+  ]);
+  expect(closeTouches(taps.slice(0, 2), 23)).toEqual([{ player: arda, start: 10, end: 13 }]);
+});
+
+test("withPlayerClips puts all spells of a player under one code and merges doubles", () => {
+  const spell = (player, start, end) => ({ player, start, end });
+  const moments = [
+    inst("BUILD-UP", 10, { touches: [spell(arda, 10, 13), spell(kenan, 13, 15)] }),
+    inst("PRESS", 11, { touches: [spell(arda, 11, 14)] }),
+    inst("BUILD-UP", 50, { touches: [spell(arda, 50, 52)] }),
+    inst("FOUL", 60),
+  ];
+  const result = withPlayerClips(moments);
+  expect(result.slice(0, 4)).toEqual(moments);
+  expect(result.slice(4).map((c) => [c.code, c.start, c.end])).toEqual([
+    ["10 Arda Güler", 10, 14],
+    ["10 Arda Güler", 50, 52],
+    ["11 Kenan Yıldız", 13, 15],
+  ]);
 });

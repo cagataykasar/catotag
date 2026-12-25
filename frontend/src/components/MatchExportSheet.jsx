@@ -58,8 +58,7 @@ const MatchExportSheet = ({
     ? sourceMoments.find((i) => i.uid === firstExported.uid) || firstExported
     : null;
 
-  // Tags whose spells on the ball can become clips of their own
-  const ballCodes = [...new Set(sourceMoments.filter((i) => i.touches?.length).map((i) => i.code))];
+  const hasTouches = sourceMoments.some((i) => i.touches?.length);
 
   const hasHalves = hasHalvesProp ?? hasSecondHalf(instances);
   const starredCount = instances.filter((i) => i.starred).length;
@@ -183,13 +182,13 @@ const MatchExportSheet = ({
           </div>
         )}
 
-        {setBallClips && ballCodes.length > 0 && (
+        {setBallClips && hasTouches && (
           <button
             type="button"
             role="switch"
             aria-checked={ballClips}
-            aria-label="Ball possession clips"
-            aria-describedby="ball-clips-hint"
+            aria-label="Player rows"
+            aria-describedby="player-rows-hint"
             onClick={() => setBallClips(!ballClips)}
             className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded border text-left transition ${
               ballClips ? "border-accent-text bg-accent/15" : "border-ink-600 bg-ink-950 hover:bg-ink-800"
@@ -197,10 +196,10 @@ const MatchExportSheet = ({
           >
             <span className="flex-1 min-w-0">
               <span className="block font-display font-bold text-base uppercase tracking-[0.04em] leading-tight">
-                Ball possession clips
+                Player rows
               </span>
-              <span id="ball-clips-hint" className="block text-xs text-ink-400 leading-tight mt-0.5 break-words">
-                One short clip per player on the ball, together in {ballCodes.map((c) => `“${c} ON BALL”`).join(", ")}.
+              <span id="player-rows-hint" className="block text-xs text-ink-400 leading-tight mt-0.5 break-words">
+                One timeline row per player, named after them, with a clip for each spell on the ball.
               </span>
             </span>
             <span className={`shrink-0 font-display font-bold text-base uppercase ${ballClips ? "text-accent-text" : "text-ink-400"}`}>

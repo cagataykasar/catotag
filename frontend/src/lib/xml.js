@@ -1,4 +1,4 @@
-import { hasSecondHalf, momentLabels, withBallClips } from "./moments";
+import { hasSecondHalf, momentLabels, withPlayerClips } from "./moments";
 import { readStored } from "./useStoredState";
 
 // Whether an XML also gets a clip per spell on the ball; chosen in the export sheet, kept on the device
@@ -30,10 +30,12 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
   xml += "  <ALL_INSTANCES>\n";
 
   alignToVideo(instancesList, offsetSec).forEach((inst, id) => {
-    const code = escapeXml((inst.code ?? "").toString().toUpperCase());
+    // Player names keep their case: upper case would turn a Turkish "i" into "I"
+    const codeText = (value) => escapeXml(inst.keepCase ? value.toString() : value.toString().toUpperCase());
+    const code = codeText(inst.code ?? "");
     const start = Number(inst.start ?? 0).toFixed(3);
     const end = Number(inst.end ?? 0).toFixed(3);
-    const labelText = escapeXml((inst.label?.text ?? inst.code ?? "").toString().toUpperCase());
+    const labelText = codeText(inst.label?.text ?? inst.code ?? "");
 
     xml += "    <instance>\n";
     xml += `      <ID>${id}</ID>\n`;
@@ -156,7 +158,7 @@ export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0, withHa
 // One button for both (archive and account lists): share sheet on phones that take .xml, download otherwise.
 // Resolves to false when cancelled or failed.
 export const exportXml = async (instances, ...rest) => {
-  const args = [readStored(BALL_CLIPS_KEY, false) ? withBallClips(instances) : instances, ...rest];
+  const args = [readStored(BALL_CLIPS_KEY, false) ? withPlayerClips(instances) : instances, ...rest];
   if (isTouch() && shareFormat() === "xml") {
     const result = await shareXml(...args);
     if (result !== "failed") return result === "shared";

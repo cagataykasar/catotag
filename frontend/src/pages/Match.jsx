@@ -37,7 +37,7 @@ import {
   momentPlayers,
   shiftTouches,
   tapSecond,
-  withBallClips,
+  withPlayerClips,
 } from "../lib/moments";
 import { SQUAD_KEY, normalizeSquad, playerKeyText, playerLabel, shortPlayerLabel } from "../lib/squad";
 import { BALL_CLIPS_KEY, downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
@@ -145,6 +145,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const showToast = (t) => setToast({ ...t, id: ++toastSeqRef.current });
   const recentTagsRef = useRef(new Map());
   const continuousBounceRef = useRef(new Map());
+  const passTapRef = useRef({}); // latest tap on a player of a running tag
   const [activeTags, setActiveTags] = useState(saved?.activeTags || {});
   const [pendingTag, setPendingTag] = useState(null);
   const [retroArmed, setRetroArmed] = useState(false);
@@ -522,21 +523,29 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     });
   };
 
-  // The ball went to this player: noted in every running tag that asks for players
+  // The ball went to this player: noted in every running tag that asks for players.
+  // Tapping the player who has it ends the spell, and nobody has the ball until the next tap.
   const passTo = ({ id, number, name }) => {
-    const touch = { player: { id, number, name }, at: getElapsedMs() / 1000 };
+    const now = performance.now();
+    if (passTapRef.current.id === id && now - passTapRef.current.at < 350) return; // an accidental double tap
+    passTapRef.current = { id, at: now };
+    const stops = ballTouch?.player?.id === id;
+    const touch = { player: stops ? null : { id, number, name }, at: getElapsedMs() / 1000 };
     const mapFollowed = (fn) =>
       setActiveTags((prev) =>
         Object.fromEntries(Object.entries(prev).map(([key, a]) => [key, a.player ? { ...a, touches: fn(a.touches || []) } : a]))
       );
-    if (ballTags.every((a) => last(a.touches)?.player.id === id)) return; // still the same player
-    mapFollowed((touches) => (last(touches)?.player.id === id ? touches : [...touches, touch]));
+    mapFollowed((touches) => ((last(touches)?.player?.id === id) === stops ? [...touches, touch] : touches));
     if (navigator.vibrate) navigator.vibrate(20);
+    const who = shortPlayerLabel({ number, name });
     showToast({
-      color: last(ballTags).color,
-      title: `Ball: ${shortPlayerLabel(touch.player)}`,
-      detail: `from ${formatTime(touch.at * 1000)}`,
-      undo: () => mapFollowed((touches) => touches.filter((t) => t !== touch)),
+      color: ballTag.color,
+      title: stops ? `Stopped: ${who}` : `Ball: ${who}`,
+      detail: `${stops ? "at" : "from"} ${formatTime(touch.at * 1000)}`,
+      undo: () => {
+        passTapRef.current = {};
+        mapFollowed((touches) => touches.filter((t) => t !== touch));
+      },
     });
   };
 
@@ -679,7 +688,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     starredOnly: exportFilter.starredOnly && instances.some((i) => i.starred),
   };
   const exportMoments = filterMoments(instances, activeFilter);
-  const xmlMoments = ballClips ? withBallClips(exportMoments) : exportMoments;
+  const xmlMoments = ballClips ? withPlayerClips(exportMoments) : exportMoments;
   const handleDownloadXml = () => {
     if (offsetError) return;
     if (downloadXml(xmlMoments, teamA, teamB, undefined, videoOffset, hasHalves)) saveToArchiveNow();
@@ -1248,7 +1257,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                 onPick={passTo}
                 onSkip={() => setBallHidden(true)}
                 skipLabel="Hide"
-                heldSec={ballTouch ? Math.max(0, Math.floor(elapsedMs / 1000 - ballTouch.at)) : null}
+                heldSec={ballTouch?.player ? Math.max(0, Math.floor(elapsedMs / 1000 - ballTouch.at)) : null}
               />
             )}
             <div className="flex items-center gap-2">
