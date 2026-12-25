@@ -77,7 +77,7 @@ const ColorPickerSwatch = ({ value, onChange, title, selected = false }) => (
   </span>
 );
 
-const ASK_PLAYER_HINT = "Opens your squad after the tap so you can assign the player.";
+const ASK_PLAYER_HINT = "Opens your squad after the tap so you can assign the player. On a continuous button, tap each player as they get the ball.";
 const ROW_COLUMNS = "sm:grid-cols-[44px_minmax(0,1fr)_68px_64px_64px_68px_68px_44px]";
 
 // Filled square when on, so the state does not rest on color alone

@@ -1,4 +1,4 @@
-import { hasSecondHalf, momentLabels } from "./moments";
+import { hasSecondHalf, momentLabels, shiftTouches } from "./moments";
 
 // Helper to safely encode text for XML
 const escapeXml = (str) =>
@@ -12,6 +12,7 @@ export const alignToVideo = (instances, offsetSec = 0) =>
       ...inst,
       start: Math.max(0, Number(inst.start ?? 0) + offsetSec),
       end: Number(inst.end ?? 0) + offsetSec,
+      ...(inst.touches && { touches: shiftTouches(inst.touches, offsetSec) }),
     }))
     .filter((inst) => inst.end > 0);
 
@@ -40,7 +41,7 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
     xml += "        <group>Event</group>\n";
     xml += `        <text>${labelText}</text>\n`;
     xml += "      </label>\n";
-    // Player, star, outcome and half follow the event label, so importers that read one label see no change
+    // Player, star, outcome, half and time on the ball follow the event label, so importers that read one label see no change
     momentLabels(inst, withHalf).forEach(({ group, text }) => {
       xml += "      <label>\n";
       xml += `        <group>${group}</group>\n`;

@@ -1,4 +1,14 @@
-import { countByCode, filterMoments, labelsChanged, matchSummary, momentLabels, playerStats, tagStats } from "./moments";
+import {
+  closeTouches,
+  countByCode,
+  filterMoments,
+  labelsChanged,
+  matchSummary,
+  momentLabels,
+  playerStats,
+  shiftTouches,
+  tagStats,
+} from "./moments";
 
 const arda = { id: "a", number: 10, name: "Arda Güler" };
 const kenan = { id: "k", number: 11, name: "Kenan Yıldız" };
@@ -37,8 +47,8 @@ test("tagStats keeps the order of the first tag and splits outcomes", () => {
 
 test("playerStats groups by player, most involved first", () => {
   expect(playerStats(list)).toEqual([
-    { player: arda, total: 2, codes: [["SHOT", 2]] },
-    { player: kenan, total: 1, codes: [["SHOT", 1]] },
+    { player: arda, total: 2, ballSec: 0, codes: [["SHOT", 2]] },
+    { player: kenan, total: 1, ballSec: 0, codes: [["SHOT", 1]] },
   ]);
 });
 
@@ -76,4 +86,41 @@ test("filterMoments selects by half and star; moments from older versions count 
   expect(codes()).toBe("ABC");
   expect(codes({ half: 1 })).toBe("AB");
   expect(codes({ half: 2, starredOnly: true })).toBe("C");
+});
+
+test("closeTouches gives the ball to a player until the next tap or the stop", () => {
+  const taps = [{ player: arda, at: 10 }, { player: kenan, at: 14.5 }, { player: arda, at: 20 }];
+  expect(closeTouches(taps, 23)).toEqual([
+    { player: arda, start: 10, end: 14.5 },
+    { player: kenan, start: 14.5, end: 20 },
+    { player: arda, start: 20, end: 23 },
+  ]);
+  expect(closeTouches(undefined, 23)).toEqual([]);
+});
+
+test("closeTouches drops stretches without length and survives a clock set back", () => {
+  expect(closeTouches([{ player: arda, at: 10 }, { player: kenan, at: 10 }], 12)).toEqual([{ player: kenan, start: 10, end: 12 }]);
+  expect(closeTouches([{ player: arda, at: 10 }, { player: kenan, at: 5 }], 12)).toEqual([{ player: kenan, start: 5, end: 12 }]);
+});
+
+test("shiftTouches moves with the clip and cuts at zero", () => {
+  const touches = [{ player: arda, start: 1, end: 3 }, { player: kenan, start: 3, end: 8 }];
+  expect(shiftTouches(touches, -4)).toEqual([{ player: kenan, start: 0, end: 4 }]);
+});
+
+test("touches count each player once per moment and add up the time on the ball", () => {
+  const touches = closeTouches([{ player: arda, at: 65 }, { player: kenan, at: 69 }, { player: arda, at: 72 }], 75);
+  const buildUp = inst("BUILD-UP", 65, { continuous: true, touches });
+  expect(playerStats([buildUp])).toEqual([
+    { player: arda, total: 1, ballSec: 7, codes: [["BUILD-UP", 1]] },
+    { player: kenan, total: 1, ballSec: 3, codes: [["BUILD-UP", 1]] },
+  ]);
+  expect(momentLabels(buildUp).map((l) => `${l.group}: ${l.text}`)).toEqual([
+    "Player: 10 Arda Güler",
+    "Player: 11 Kenan Yıldız",
+    "On ball: 10 Arda Güler 01:05-01:09",
+    "On ball: 11 Kenan Yıldız 01:09-01:12",
+    "On ball: 10 Arda Güler 01:12-01:15",
+  ]);
+  expect(matchSummary({ instances: [buildUp], elapsedMs: 0 })).toContain("10 Arda Güler: BUILD-UP 1 (7s on the ball)");
 });

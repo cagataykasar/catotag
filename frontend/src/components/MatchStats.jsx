@@ -55,12 +55,15 @@ const MatchStats = ({ instances }) => {
         <div>
           <h3 className={sectionTitleClass}>Players</h3>
           <ul className="mt-2 divide-y divide-ink-700 border-y border-ink-700">
-            {players.map(({ player, total, codes }) => (
+            {players.map(({ player, total, codes, ballSec }) => (
               <li key={playerLabel(player)} className="py-1.5 flex items-baseline gap-2">
                 <span className="w-8 shrink-0 font-display font-bold text-lg leading-tight">{player.number ?? ""}</span>
                 <span className="flex-1 min-w-0">
                   <span className="block truncate text-sm font-semibold">{player.name}</span>
-                  <span className="block text-xs text-ink-400">{codes.map(([code, n]) => `${code} ${n}`).join(" · ")}</span>
+                  <span className="block text-xs text-ink-400">
+                    {codes.map(([code, n]) => `${code} ${n}`).join(" · ")}
+                    {ballSec > 0 && ` · ${ballSec}s on the ball`}
+                  </span>
                 </span>
                 <span className="font-display font-bold text-lg leading-tight">{total}</span>
               </li>

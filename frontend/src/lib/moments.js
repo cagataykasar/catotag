@@ -6,11 +6,43 @@ import { playerLabel } from "./squad";
 //   starred: a key moment
 //   outcome: "good" | "bad"
 //   period:  2 when it was tagged in the second half
+//   touches: [{ player, start, end }] who had the ball when, in match seconds (continuous tags)
 // All of them are optional; matches saved by older versions have none of them.
 
 // Old saves have only the clip range. New saves keep the actual tap even when pre-roll was clamped.
 export const tapSecond = (inst) => inst.tapAt ?? inst.start;
 export const matchMinute = (inst) => Math.floor(tapSecond(inst) / 60) + 1;
+
+// While a continuous tag records, every player tap is kept as { player, at }. The ball stays with
+// that player until the next tap or the stop. Stretches without any length are left out: a tap
+// corrected while the clock stood still, or one overtaken by a clock correction.
+export const closeTouches = (taps = [], stopAt) => {
+  const round = (sec) => parseFloat(sec.toFixed(3));
+  return taps
+    .map(({ player, at }, i) => ({ player, start: round(at), end: round(Math.min(stopAt, taps[i + 1]?.at ?? stopAt)) }))
+    .filter((t) => t.end > t.start);
+};
+
+export const shiftTouches = (touches, deltaSec) =>
+  touches
+    .map((t) => ({
+      ...t,
+      start: parseFloat(Math.max(0, t.start + deltaSec).toFixed(3)),
+      end: parseFloat((t.end + deltaSec).toFixed(3)),
+    }))
+    .filter((t) => t.end > t.start);
+
+export const touchSeconds = (touch) => Math.max(1, Math.round(touch.end - touch.start));
+
+// Everyone involved in a moment, each player once
+const momentPlayers = (inst) => {
+  const players = new Map();
+  for (const p of [inst.player, ...(inst.touches || []).map((t) => t.player)]) {
+    const key = playerLabel(p);
+    if (key && !players.has(key)) players.set(key, p);
+  }
+  return players;
+};
 
 export const hasSecondHalf = (instances) => instances.some((i) => i.period === 2);
 export const periodLabel = (period) => (period === 2 ? "2nd half" : "1st half");
@@ -23,11 +55,13 @@ export const filterMoments = (instances, { half = 0, starredOnly = false } = {})
 // by default: a match without a marked second half would otherwise read "1st half" throughout.
 export const momentLabels = (inst, withHalf = false) => {
   const labels = [];
-  const player = playerLabel(inst.player);
-  if (player) labels.push({ group: "Player", text: player });
+  for (const player of momentPlayers(inst).keys()) labels.push({ group: "Player", text: player });
   if (inst.starred) labels.push({ group: "Highlight", text: "Starred" });
   if (inst.outcome) labels.push({ group: "Outcome", text: inst.outcome === "good" ? "Good" : "Bad" });
   if (withHalf) labels.push({ group: "Half", text: periodLabel(inst.period) });
+  for (const t of inst.touches || []) {
+    labels.push({ group: "On ball", text: `${playerLabel(t.player)} ${formatTime(t.start * 1000)}-${formatTime(t.end * 1000)}` });
+  }
   return labels;
 };
 
@@ -58,14 +92,20 @@ export const tagStats = (instances) => {
 export const playerStats = (instances) => {
   const stats = new Map();
   for (const inst of instances) {
-    const key = playerLabel(inst.player);
-    if (!key) continue;
-    if (!stats.has(key)) stats.set(key, { player: inst.player, total: 0, codes: new Map() });
-    const s = stats.get(key);
-    s.total += 1;
-    s.codes.set(inst.code, (s.codes.get(inst.code) || 0) + 1);
+    for (const [key, player] of momentPlayers(inst)) {
+      if (!stats.has(key)) stats.set(key, { player, total: 0, ballSec: 0, codes: new Map() });
+      const s = stats.get(key);
+      s.total += 1;
+      s.codes.set(inst.code, (s.codes.get(inst.code) || 0) + 1);
+    }
+    for (const t of inst.touches || []) {
+      const s = stats.get(playerLabel(t.player));
+      if (s) s.ballSec += t.end - t.start;
+    }
   }
-  return [...stats.values()].map((s) => ({ ...s, codes: [...s.codes] })).sort((a, b) => b.total - a.total);
+  return [...stats.values()]
+    .map((s) => ({ ...s, ballSec: Math.round(s.ballSec), codes: [...s.codes] }))
+    .sort((a, b) => b.total - a.total);
 };
 
 // Plain-text half-time message for a chat
@@ -81,8 +121,9 @@ export const matchSummary = ({ instances, teamA, teamB, elapsedMs, half = 0, sta
   const players = playerStats(instances);
   if (players.length) {
     lines.push("", "Players");
-    for (const { player, codes } of players) {
-      lines.push(`${playerLabel(player)}: ${codes.map(([code, n]) => `${code} ${n}`).join(", ")}`);
+    for (const { player, codes, ballSec } of players) {
+      const ball = ballSec ? ` (${ballSec}s on the ball)` : "";
+      lines.push(`${playerLabel(player)}: ${codes.map(([code, n]) => `${code} ${n}`).join(", ")}${ball}`);
     }
   }
   const starred = instances.filter((i) => i.starred).sort((x, y) => tapSecond(x) - tapSecond(y));

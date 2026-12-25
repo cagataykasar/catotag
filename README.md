@@ -32,6 +32,7 @@ It is designed for match analysts who record a match on camera. While the record
 - The squad is entered before the match by pasting a list (`10 Arda Güler`, `10. Arda`, `Arda Güler 10`) or player by player. The first eleven start on the pitch, everyone else on the bench.
 - Only tags with *Ask player* turned on ask for a player. The moment is saved first, so choosing or skipping the player never affects its time, and other tags can be tapped while the player list is open.
 - A player can be assigned or changed later in the match report, which also shows totals per player.
+- A continuous tag with *Ask player* keeps the player list open while it records. Tap each player as they receive the ball; the moment then shows who had the ball, from when to when and for how long. The match report adds up the time on the ball per player.
 
 ### Export and video alignment
 - The XML is exported from a dedicated export sheet with the team names. It can be limited to one half or to starred moments; the archive always keeps the full match.
@@ -99,6 +100,8 @@ A moment with a player, a star, an outcome or a marked half carries further `lab
         <text>10 Arda Güler</text>
       </label>
 ```
+
+A continuous tag with ball possession has one `Player` label per player involved, and one `On ball` label per spell with its start and end in the video, for example `10 Arda Güler 12:05-12:09`.
 
 Files are named after the teams and the date, for example `HOME_vs_AWAY_2026-10-25.xml`.
 

@@ -19,13 +19,24 @@ import { MATCH_KEY, newMatchId } from "../lib/sync";
 import useTheme from "../lib/theme";
 import MatchExportSheet from "../components/MatchExportSheet";
 import MatchRuler, { timeRange } from "../components/MatchRuler";
+import BallTouches from "../components/BallTouches";
 import MatchStats from "../components/MatchStats";
 import MomentLabels from "../components/MomentLabels";
 import PlayerPicker from "../components/PlayerPicker";
 import ClockGlyph from "../components/ClockGlyph";
 import { buttonClass, sectionTitleClass } from "../components/ui";
-import { countByCode, filterMoments, hasSecondHalf, labelsChanged, matchMinute, matchSummary, tapSecond } from "../lib/moments";
-import { SQUAD_KEY, normalizeSquad, playerLabel, shortPlayerLabel } from "../lib/squad";
+import {
+  closeTouches,
+  countByCode,
+  filterMoments,
+  hasSecondHalf,
+  labelsChanged,
+  matchMinute,
+  matchSummary,
+  shiftTouches,
+  tapSecond,
+} from "../lib/moments";
+import { SQUAD_KEY, normalizeSquad, playerKeyText, playerLabel, shortPlayerLabel } from "../lib/squad";
 import { downloadXml, shareFormat, shareText, shareXml } from "../lib/xml";
 import { ARCHIVE_KEY, archiveMatch, displayTitle, normalizeArchive } from "../lib/archive";
 import { DownloadIcon, MoonIcon, PauseIcon, PencilIcon, PlayIcon, ResetIcon, StarIcon, SunIcon, XIcon } from "../components/Icons";
@@ -38,6 +49,7 @@ const CLOCK_BOUNCE_MS = 400;
 const HALF_TIME_MS = 20 * 60 * 1000;
 const stripButtonClass =
   "shrink-0 h-11 px-2 rounded font-display font-bold text-base uppercase tracking-wider text-fg hover:bg-paused/20";
+const last = (list) => list?.[list.length - 1];
 const NO_FILTER = { half: 0, starredOnly: false };
 
 // Restore the in-progress match (tags, clock, teams) saved on every change
@@ -133,6 +145,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const [pendingTag, setPendingTag] = useState(null);
   const [retroArmed, setRetroArmed] = useState(false);
   const [picker, setPicker] = useState(null); // { uid, justTagged } of the moment waiting for a player
+  const [ballHidden, setBallHidden] = useState(false); // the player keys of a running continuous tag
   const [glyph, setGlyph] = useState({ kind: null, n: 0 });
   const clockTapRef = useRef(-Infinity);
 
@@ -420,7 +433,13 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
         const nextTap = Math.max(0, parseFloat((tapSecond(inst) + deltaSec).toFixed(3)));
         const nextStart = Math.max(0, parseFloat((Number(inst.start) + deltaSec).toFixed(3)));
         const nextEnd = parseFloat(Math.max(nextStart + 1, Number(inst.end) + deltaSec, duration).toFixed(3));
-        return { ...inst, tapAt: nextTap, start: nextStart, end: nextEnd };
+        return {
+          ...inst,
+          tapAt: nextTap,
+          start: nextStart,
+          end: nextEnd,
+          ...(inst.touches && { touches: shiftTouches(inst.touches, deltaSec) }),
+        };
       })
     );
   };
@@ -463,8 +482,10 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       pre,
       post,
       tapAt,
+      ...(tag.player && { player: true, touches: [] }),
       ...(period === 2 && { period }),
     };
+    setBallHidden(false);
     continuousBounceRef.current.set(tag.name, performance.now());
     setPicker(null);
     setActiveTags((prev) => ({ ...prev, [tag.name]: entry }));
@@ -485,6 +506,24 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     });
   };
 
+  // The ball went to this player: noted in every running tag that asks for players
+  const passTo = ({ id, number, name }) => {
+    const touch = { player: { id, number, name }, at: getElapsedMs() / 1000 };
+    const mapFollowed = (fn) =>
+      setActiveTags((prev) =>
+        Object.fromEntries(Object.entries(prev).map(([key, a]) => [key, a.player ? { ...a, touches: fn(a.touches || []) } : a]))
+      );
+    if (ballTags.every((a) => last(a.touches)?.player.id === id)) return; // still the same player
+    mapFollowed((touches) => (last(touches)?.player.id === id ? touches : [...touches, touch]));
+    if (navigator.vibrate) navigator.vibrate(20);
+    showToast({
+      color: last(ballTags).color,
+      title: `Ball: ${shortPlayerLabel(touch.player)}`,
+      detail: `from ${formatTime(touch.at * 1000)}`,
+      undo: () => mapFollowed((touches) => touches.filter((t) => t !== touch)),
+    });
+  };
+
   const stopContinuousTag = (tag) => {
     const active = activeTags[tag.name];
     if (!active) return;
@@ -496,6 +535,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     const start = Math.max(0, parseFloat((active.tapAt - active.pre).toFixed(3)));
     const end = parseFloat(Math.max(start + 1, nowSec + post).toFixed(3));
     const code = (active.name || "").toUpperCase();
+    const touches = closeTouches(active.touches, nowSec);
     const inst = {
       uid: nextUidRef.current++,
       code,
@@ -508,6 +548,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       end,
       label: { group: "Event", text: code },
       time_iso: new Date().toISOString(),
+      ...(touches.length > 0 && { touches }),
       ...(active.period === 2 && { period: 2 }),
     };
     setActiveTags((prev) => {
@@ -521,7 +562,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
     setFlash((f) => ({ name: tag.name, n: f.n + 1 }));
     const durSec = Math.max(1, Math.round(end - start));
     showMomentToast(inst, `${code} (${durSec}s)`);
-    askPlayer(tag, inst);
+    if (touches.length > 0) setPicker(null); // the players are known already
+    else askPlayer(tag, inst);
   };
 
   const handleTagClick = (tag) => {
@@ -689,8 +731,12 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   const visibleLog = showAllLog ? newestFirst : newestFirst.slice(0, LOG_PREVIEW);
   const latestMoment = newestFirst[0];
   const activeContinuousList = Object.values(activeTags);
+  const ballTags = squad.length > 0 ? activeContinuousList.filter((a) => a.player) : [];
+  const ballTag = last(ballTags); // the latest one names the panel
+  const ballTouch = last(ballTag?.touches);
   const toastMoment = toast?.uid !== undefined ? instances.find((i) => i.uid === toast.uid) : null;
   const pickerMoment = picker ? instances.find((i) => i.uid === picker.uid) : null;
+  const showBall = !pickerMoment && !!ballTag && !ballHidden;
   const needsSquad = squad.length === 0 && tagTypes.some((t) => t.player);
 
   return (
@@ -912,6 +958,11 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                     "Ready · press Start or tap any key"
                   )}
                 </div>
+                {ballTag && ballHidden && (
+                  <button type="button" onClick={() => setBallHidden(false)} className={stripButtonClass}>
+                    Players
+                  </button>
+                )}
                 {tagTypes.length > 0 && (
                   <button
                     type="button"
@@ -1172,6 +1223,16 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                 onSkip={() => setPicker(null)}
               />
             )}
+            {showBall && (
+              <PlayerPicker
+                moment={{ uid: ballTag.name, code: ballTag.name, color: ballTag.color, player: ballTouch?.player }}
+                squad={squad}
+                onPick={passTo}
+                onSkip={() => setBallHidden(true)}
+                skipLabel="Hide"
+                heldSec={ballTouch ? Math.max(0, Math.floor(elapsedMs / 1000 - ballTouch.at)) : null}
+              />
+            )}
             <div className="flex items-center gap-2">
               <h2 className={sectionTitleClass}>Match report</h2>
               <span className="font-display font-bold text-lg">{instances.length}</span>
@@ -1235,6 +1296,17 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                             {inst.player && (
                               <span className="block truncate text-xs text-ink-200">{playerLabel(inst.player)}</span>
                             )}
+                            {inst.touches?.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingUid(isEditing ? null : inst.uid)}
+                                aria-expanded={isEditing}
+                                aria-label={`Who had the ball in ${inst.code}`}
+                                className="block w-full min-h-[44px] -mt-2 text-left truncate text-xs text-ink-200 hover:text-fg"
+                              >
+                                {inst.touches.map((t) => playerKeyText(t.player).big).join(" › ")}
+                              </button>
+                            )}
                           </span>
                           <button
                             type="button"
@@ -1268,6 +1340,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                         </div>
                         {isEditing && (
                           <div className="pb-2 pl-10 flex flex-wrap items-center gap-1.5">
+                            {inst.touches?.length > 0 && <BallTouches moment={inst} />}
                             {[-5, -1, 1, 5].map((d) => (
                               <button
                                 key={d}
@@ -1319,7 +1392,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
       </div>
 
       {/* Lets the last keys scroll clear of the docked player picker on phones */}
-      {pickerMoment && <div className="h-[240px] lg:hidden" aria-hidden="true" />}
+      {(pickerMoment || showBall) && <div className="h-[240px] lg:hidden" aria-hidden="true" />}
 
       {showExport && (
         <MatchExportSheet

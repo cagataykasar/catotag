@@ -43,7 +43,8 @@ const buildKeyLabels = (players) => {
 };
 
 // Non-modal player assignment panel: docked above the mobile tab bar, in-column on desktop.
-const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip }) => {
+// With `heldSec` it follows the ball instead: it stays open, and the marked player shows the seconds held.
+const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip, skipLabel = "Skip", heldSec = null }) => {
   const [showBench, setShowBench] = useState(false);
 
   // Always reset to pitch view when targeting a different moment
@@ -123,7 +124,7 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip }) => {
           onClick={onSkip}
           className="shrink-0 h-11 px-2.5 -mr-1.5 rounded font-display font-bold text-xs min-[360px]:text-sm uppercase tracking-wider text-ink-400 hover:text-fg hover:bg-ink-800"
         >
-          Skip
+          {skipLabel}
         </button>
       </div>
 
@@ -140,12 +141,17 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip }) => {
               aria-pressed={assigned}
               aria-label={fullLabel}
               title={fullLabel}
-              className={`min-w-0 h-[52px] px-1.5 rounded border touch-manipulation select-none flex flex-col items-center justify-center transition ${
+              className={`relative min-w-0 h-[52px] px-1.5 rounded border touch-manipulation select-none flex flex-col items-center justify-center transition ${
                 assigned
                   ? "bg-accent text-on-accent border-accent"
                   : "bg-ink-800 border-ink-700 text-fg hover:bg-ink-700 active:bg-accent active:text-on-accent"
               }`}
             >
+              {assigned && heldSec !== null && (
+                <span className="absolute top-1 right-1 text-[11px] leading-none font-semibold tabular-nums" aria-hidden="true">
+                  {heldSec}s
+                </span>
+              )}
               <span className="max-w-full truncate font-display font-bold text-[22px] leading-none tabular-nums">
                 {big}
               </span>

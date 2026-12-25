@@ -72,3 +72,9 @@ test("closing the share sheet is not a failure, and text falls back to the clipb
 test("a first-half export of a match with two halves still names the half", () => {
   expect(labels(generateXmlFromInstances([goal], 0, true))).toEqual([["Event", "GOAL"], ["Half", "1st half"]]);
 });
+
+test("ball possession is exported in video time", () => {
+  const player = { id: "a", number: 10, name: "Arda" };
+  const xml = generateXmlFromInstances([{ ...goal, touches: [{ player, start: 12, end: 15 }] }], 60);
+  expect(labels(xml)).toEqual([["Event", "GOAL"], ["Player", "10 Arda"], ["On ball", "10 Arda 01:12-01:15"]]);
+});
