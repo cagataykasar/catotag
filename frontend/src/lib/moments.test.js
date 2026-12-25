@@ -1,0 +1,79 @@
+import { countByCode, filterMoments, labelsChanged, matchSummary, momentLabels, playerStats, tagStats } from "./moments";
+
+const arda = { id: "a", number: 10, name: "Arda Güler" };
+const kenan = { id: "k", number: 11, name: "Kenan Yıldız" };
+const inst = (code, tapAt, extra = {}) => ({ uid: tapAt, code, color: "#fff", tapAt, start: tapAt - 5, end: tapAt + 10, ...extra });
+
+const list = [
+  inst("SHOT", 65, { player: arda, starred: true, outcome: "good" }),
+  inst("SHOT", 700, { player: kenan, outcome: "bad" }),
+  inst("SHOT", 900, { player: arda }),
+  inst("FOUL", 1000),
+];
+
+test("countByCode counts every tagged moment", () => {
+  const counts = countByCode(list);
+  expect(counts.get("SHOT")).toBe(3);
+  expect(counts.get("FOUL")).toBe(1);
+  expect(counts.get("GOAL")).toBeUndefined();
+});
+
+test("momentLabels lists only the labels a moment has", () => {
+  expect(momentLabels(list[0])).toEqual([
+    { group: "Player", text: "10 Arda Güler" },
+    { group: "Highlight", text: "Starred" },
+    { group: "Outcome", text: "Good" },
+  ]);
+  expect(momentLabels(list[3])).toEqual([]);
+  expect(momentLabels(inst("A", 1, { period: 2 }), true)).toEqual([{ group: "Half", text: "2nd half" }]);
+});
+
+test("tagStats keeps the order of the first tag and splits outcomes", () => {
+  expect(tagStats(list)).toEqual([
+    { code: "SHOT", color: "#fff", total: 3, good: 1, bad: 1, starred: 1 },
+    { code: "FOUL", color: "#fff", total: 1, good: 0, bad: 0, starred: 0 },
+  ]);
+});
+
+test("playerStats groups by player, most involved first", () => {
+  expect(playerStats(list)).toEqual([
+    { player: arda, total: 2, codes: [["SHOT", 2]] },
+    { player: kenan, total: 1, codes: [["SHOT", 1]] },
+  ]);
+});
+
+test("matchSummary is a short chat message", () => {
+  expect(matchSummary({ instances: list, teamA: "Türkiye", teamB: " ", elapsedMs: 45 * 60000 })).toBe(
+    [
+      "Türkiye vs Away · 45:00",
+      "",
+      "SHOT 3 (1 good, 1 bad)",
+      "FOUL 1",
+      "",
+      "Players",
+      "10 Arda Güler: SHOT 2",
+      "11 Kenan Yıldız: SHOT 1",
+      "",
+      "Key moments",
+      "★ 2' SHOT, 10 Arda Güler",
+    ].join("\n")
+  );
+});
+
+test("matchSummary leaves out empty sections", () => {
+  expect(matchSummary({ instances: [list[3]], teamA: "", teamB: "", elapsedMs: 0 })).toBe("Match · 00:00\n\nFOUL 1");
+});
+
+test("labelsChanged notices label edits but not missing fields in old saves", () => {
+  expect(labelsChanged(inst("A", 1), inst("A", 1, { starred: false, outcome: null, player: null }))).toBe(false);
+  expect(labelsChanged(inst("A", 1), inst("A", 1, { starred: true }))).toBe(true);
+  expect(labelsChanged(inst("A", 1, { player: arda }), inst("A", 1, { player: kenan }))).toBe(true);
+});
+
+test("filterMoments selects by half and star; moments from older versions count as first half", () => {
+  const all = [inst("A", 1), inst("B", 2, { period: 1, starred: true }), inst("C", 3, { period: 2, starred: true })];
+  const codes = (filter) => filterMoments(all, filter).map((i) => i.code).join("");
+  expect(codes()).toBe("ABC");
+  expect(codes({ half: 1 })).toBe("AB");
+  expect(codes({ half: 2, starredOnly: true })).toBe("C");
+});

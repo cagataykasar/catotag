@@ -1,3 +1,5 @@
+import { hasSecondHalf, momentLabels } from "./moments";
+
 // Helper to safely encode text for XML
 const escapeXml = (str) =>
   str.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
@@ -14,7 +16,8 @@ export const alignToVideo = (instances, offsetSec = 0) =>
     .filter((inst) => inst.end > 0);
 
 // Build the XML string in the exact schema the editing software imports; IDs are sequential
-export const generateXmlFromInstances = (instancesList, offsetSec = 0) => {
+// `withHalf` adds the half of every moment; pass it for a filtered list, which may hold only one half.
+export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf = hasSecondHalf(instancesList)) => {
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += "<file>\n";
   xml += "  <SORT_INFO>\n";
@@ -37,6 +40,13 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0) => {
     xml += "        <group>Event</group>\n";
     xml += `        <text>${labelText}</text>\n`;
     xml += "      </label>\n";
+    // Player, star, outcome and half follow the event label, so importers that read one label see no change
+    momentLabels(inst, withHalf).forEach(({ group, text }) => {
+      xml += "      <label>\n";
+      xml += `        <group>${group}</group>\n`;
+      xml += `        <text>${escapeXml(text)}</text>\n`;
+      xml += "      </label>\n";
+    });
     xml += "    </instance>\n";
   });
 
@@ -74,26 +84,77 @@ export const buildFileName = (teamA, teamB, date = new Date()) => {
   return `${clean(teamA, "TEAM_A")}_vs_${clean(teamB, "TEAM_B")}_${dateStamp(date)}.xml`;
 };
 
-// Share sheet on phones when the browser accepts the file, plain download otherwise.
-// Resolves to true when the file was shared or downloaded, false when cancelled or failed.
-export const exportXml = async (instances, teamA, teamB, date, offsetSec = 0) => {
-  const text = generateXmlFromInstances(instances, offsetSec);
-  const filename = buildFileName(teamA, teamB, date);
-  const isTouch = window.matchMedia?.("(pointer: coarse)").matches;
-  if (isTouch && navigator.canShare) {
-    try {
-      const file = new File([text], filename, { type: "application/xml" });
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: filename });
-        return true;
-      }
-    } catch (err) {
-      if (err?.name === "AbortError") return false; // user closed the share sheet
-    }
+// Chromium refuses to share .xml files even where canShare() accepts them, so it gets the same
+// content as .txt: https://chromium.googlesource.com/chromium/src/+/HEAD/third_party/blink/renderer/modules/webshare/FILE_TYPES.md
+const isChromium = () =>
+  navigator.userAgentData
+    ? navigator.userAgentData.brands.some((b) => b.brand === "Chromium")
+    : /Chrome\//.test(navigator.userAgent);
+
+const shareFile = (text, filename, ext) =>
+  ext === "xml"
+    ? new File([text], filename, { type: "application/xml" })
+    : new File([text], filename.replace(/\.xml$/, ".txt"), { type: "text/plain" });
+
+const isTouch = () => !!window.matchMedia?.("(pointer: coarse)").matches;
+
+// "xml" or "txt": the file type to offer for the system share sheet; null when it takes no files.
+// On a computer a .txt that needs renaming is no help over a plain download.
+export const shareFormat = () => {
+  if (!navigator.share || !navigator.canShare) return null;
+  const ext = isChromium() ? "txt" : "xml";
+  if (ext === "txt" && !isTouch()) return null;
+  try {
+    return navigator.canShare({ files: [shareFile("", "match.xml", ext)] }) ? ext : null;
+  } catch {
+    return null;
   }
-  if (!downloadText(filename, text)) {
-    window.alert("Download failed. If you opened this inside another app (WhatsApp, Instagram...), open it in Safari/Chrome instead.");
-    return false;
+};
+
+// Resolves to "shared", "cancelled" or "failed". Must run directly in a tap handler:
+// browsers open the share sheet only right after a tap.
+const share = async (data) => {
+  try {
+    await navigator.share(data);
+    return "shared";
+  } catch (err) {
+    return err?.name === "AbortError" ? "cancelled" : "failed";
   }
-  return true;
+};
+
+export const shareXml = (instances, teamA, teamB, date, offsetSec = 0, withHalf) => {
+  const text = generateXmlFromInstances(instances, offsetSec, withHalf);
+  return share({ files: [shareFile(text, buildFileName(teamA, teamB, date), shareFormat() || "xml")] });
+};
+
+// Share sheet where there is one, clipboard otherwise. Resolves to "shared", "copied", "cancelled" or "failed".
+export const shareText = async (text) => {
+  if (navigator.share) {
+    const result = await share({ text });
+    if (result !== "failed") return result;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    return "failed";
+  }
+};
+
+// Resolves to true when the download was started
+export const downloadXml = (instances, teamA, teamB, date, offsetSec = 0, withHalf) => {
+  const text = generateXmlFromInstances(instances, offsetSec, withHalf);
+  if (downloadText(buildFileName(teamA, teamB, date), text)) return true;
+  window.alert("Download failed. If you opened this inside another app (WhatsApp, Instagram...), open it in Safari/Chrome instead.");
+  return false;
+};
+
+// One button for both (archive and account lists): share sheet on phones that take .xml, download otherwise.
+// Resolves to false when cancelled or failed.
+export const exportXml = async (...args) => {
+  if (isTouch() && shareFormat() === "xml") {
+    const result = await shareXml(...args);
+    if (result !== "failed") return result === "shared";
+  }
+  return downloadXml(...args);
 };

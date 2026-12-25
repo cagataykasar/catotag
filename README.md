@@ -8,29 +8,41 @@ It is designed for match analysts who record a match on camera. While the record
 
 1. **Define tags.** On the *Tags* page, create the tags you need. Each tag has a name, a color, a group and an optional clip window (seconds before and after the tap).
 2. **Design the button layout.** Arrange the tag buttons on a free-form grid, similar to a Sportscode code window. Buttons can be moved and resized, and the column count can be adjusted.
-3. **Tag the match.** On the *Match* page, start the clock together with the recording and tap a tag button whenever the corresponding event happens.
-4. **Export.** Enter the team names and download the XML file. On mobile devices the system share sheet is offered, so the file can be sent directly to cloud storage, e-mail or another application.
+3. **Enter the squad (optional).** On the *Squad* page, paste the team sheet, one player per line. Tags with *Ask player* turned on then let you pick the player right after the tap.
+4. **Tag the match.** On the *Match* page, start the clock together with the recording and tap a tag button whenever the corresponding event happens.
+5. **Export.** Enter the team names, then share or download the XML file. A short text summary of the match can be sent to a chat, for example at half-time.
 
 ## Features
 
 ### Tagging
 - Match clock based on wall-clock time. The elapsed time stays correct when the browser tab is in the background, the screen is locked or the page is reloaded.
-- Large, touch-friendly tag buttons showing each tag's clip window.
+- Large, touch-friendly tag buttons showing how often each tag has been used in the match.
 - Clip window per tag, with a configurable default for tags that do not define their own.
 - Immediate feedback on every tap: vibration (on supported devices), a visual highlight and a notification with an *Undo* action.
 - List of tagged moments with a compact timeline. Any entry can be deleted, and deletions can be undone.
 - The screen stays on while the clock is running (Screen Wake Lock API; requires HTTPS).
-- Protection against mistaps: tapping a tag while the clock is stopped asks to start (or resume) the clock first, a paused clock is marked *PAUSED*, pausing takes two taps, and a second tap on the same tag within one second does not create a duplicate.
+- A star, *good* and *bad* can be added to a moment right after the tap or later in the match report.
+- One tap pauses the clock. A paused clock is unmistakable: a pause sign flashes over the buttons, which then go dark inside an amber frame, and the time since the pause is shown. *Undo pause* moves the clock on as if it had never stopped.
+- The second half can be marked when the clock is resumed after half-time or in the clock panel. Totals are then split by half. The clock itself keeps counting.
+- Protection against mistaps: tapping a tag while the clock is stopped asks to start (or resume) the clock first, and a second tap on the same tag within one second does not create a duplicate.
+- Keyboard shortcuts on a computer: `1` to `9` tag, `P` pauses or resumes, `S` stars the latest moment.
 - The clock can be corrected without stopping it: nudge it by ±1 or ±10 seconds, or set it to an exact time.
 
+### Squad and players
+- The squad is entered before the match by pasting a list (`10 Arda Güler`, `10. Arda`, `Arda Güler 10`) or player by player. The first eleven start on the pitch, everyone else on the bench.
+- Only tags with *Ask player* turned on ask for a player. The moment is saved first, so choosing or skipping the player never affects its time, and other tags can be tapped while the player list is open.
+- A player can be assigned or changed later in the match report, which also shows totals per player.
+
 ### Export and video alignment
-- The XML is exported from a dedicated export sheet with the team names.
+- The XML is exported from a dedicated export sheet with the team names. It can be limited to one half or to starred moments; the archive always keeps the full match.
+- The share button opens the system share sheet with the file. Chromium-based browsers do not allow sharing `.xml` files, so on Android the same content is shared as `.txt` and has to be renamed to `.xml` before importing. Where files cannot be shared, the file is downloaded.
+- *Share summary* sends the totals per tag and per player and the starred moments as text, or copies them where there is no share sheet.
 - If the camera and the clock did not start together, a video offset ("camera started before/after the clock by m:ss") shifts every clip in the exported XML. The sheet previews where the first clip lands in the video, and clips that end before the recording starts are left out. The offset is saved with the match and used again when it is re-exported from the archive or the account.
 
 ### Tags and layout
 - Free-form button grid with drag-to-move, resize handles, width and height steppers and an adjustable column count (2 to 8).
 - Overlapping buttons are prevented. Tags without an explicit position are placed automatically, with each group starting on a new row.
-- Presets store a complete tag set together with its layout and can be applied at any time.
+- Presets store a complete tag set together with its layout and can be applied at any time. A football starter pack with twelve tags (attack, defence, turnovers, set pieces) is built in.
 
 ### Archive
 - A match is archived on the device as soon as its XML is shared or downloaded. Exporting it again updates the archived copy.
@@ -48,7 +60,7 @@ It is designed for match analysts who record a match on camera. While the record
 - After the first visit, a service worker caches the application shell so the app opens without a network connection.
 
 ### Accounts and cloud backup (optional)
-- Users can create an account to back up their tags, layout, default clip window, presets and matches.
+- Users can create an account to back up their tags, layout, default clip window, presets, squad and matches.
 - Changes are uploaded in the background. When the device is offline, changes are queued and uploaded once the connection returns.
 - Signing in on another device restores the data. If the same settings were changed on two devices, the user chooses which version to keep.
 - Every match is stored separately, and the XML of any saved match can be downloaded from the *Account* page.
@@ -79,6 +91,15 @@ The exported file follows the timeline schema used by common video analysis tool
 </file>
 ```
 
+A moment with a player, a star, an outcome or a marked half carries further `label` elements after the `Event` label, with the groups `Player`, `Highlight`, `Outcome` and `Half`:
+
+```xml
+      <label>
+        <group>Player</group>
+        <text>10 Arda Güler</text>
+      </label>
+```
+
 Files are named after the teams and the date, for example `HOME_vs_AWAY_2026-10-25.xml`.
 
 ## Architecture
@@ -103,9 +124,9 @@ backend/
   models.py          Database models
   tests/             API and security tests (pytest)
 frontend/
-  src/pages/         Match, Tags, Archive and Account pages
+  src/pages/         Match, Tags, Squad, Archive and Account pages
   src/components/    Layout editor, icons and shared UI elements
-  src/lib/           Storage, archive, synchronisation, API client, layout and XML helpers
+  src/lib/           Storage, archive, synchronisation, API client, layout, squad, match statistics and XML helpers
 ```
 
 ## Getting started
@@ -146,6 +167,9 @@ The application is then available at `http://localhost:3000`. If `REACT_APP_API_
 ```bash
 cd backend
 venv/bin/python -m pytest tests
+
+cd frontend
+CI=true npm test
 ```
 
 ## Configuration

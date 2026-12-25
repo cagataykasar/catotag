@@ -126,6 +126,27 @@ def test_settings_optimistic_locking():
     assert r.json()["version"] == 2
 
 
+@pytest.mark.parametrize("clear", [None, []])
+def test_legacy_settings_keep_squad_until_explicit_clear(clear):
+    h = headers_for("squadnull" if clear is None else "squadempty")
+    squad = [{"id": "p1", "number": 10}]
+    client.put("/sync/settings", headers=h, json={"data": {"squad": squad}, "base_version": 0})
+    legacy = client.put("/sync/settings", headers=h, json={"data": {"tags": ["Goal"]}, "base_version": 1})
+    assert legacy.json()["data"] == {"tags": ["Goal"], "squad": squad}
+    client.put("/sync/settings", headers=h, json={"data": {"squad": clear}, "base_version": 2})
+    assert client.get("/sync/settings", headers=h).json()["data"] == {"squad": clear}
+
+
+def test_settings_limit_includes_preserved_squad(monkeypatch):
+    monkeypatch.setattr("sync.MAX_SETTINGS_BYTES", 40)
+    h = headers_for("squadlimit")
+    data = {"squad": [{"number": 10}]}
+    client.put("/sync/settings", headers=h, json={"data": data, "base_version": 0})
+    r = client.put("/sync/settings", headers=h, json={"data": {"tags": ["Goal", "Shot"]}, "base_version": 1})
+    assert r.status_code == 413
+    assert client.get("/sync/settings", headers=h).json()["data"] == data
+
+
 def test_matches_crud_and_summary():
     h = headers_for("dave")
     data = {"teamA": "Home", "teamB": "Away", "instances": [{"code": "GOL"}, {"code": "OFSAYT"}]}

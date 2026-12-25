@@ -1,11 +1,22 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { hasSecondHalf } from "../lib/moments";
 import { formatTime } from "../lib/tags";
 import { alignToVideo, buildFileName } from "../lib/xml";
 import { buttonClass, inputClass, sectionTitleClass } from "./ui";
-import { DownloadIcon, XIcon } from "./Icons";
+import { DownloadIcon, ShareIcon, StarIcon, XIcon } from "./Icons";
+
+const HALF_OPTIONS = [
+  [0, "All"],
+  [1, "1st half"],
+  [2, "2nd half"],
+];
 
 const MatchExportSheet = ({
   instances,
+  moments,
+  filter = { half: 0, starredOnly: false },
+  setFilter,
+  hasHalves: hasHalvesProp,
   teamA,
   setTeamA,
   teamB,
@@ -15,7 +26,11 @@ const MatchExportSheet = ({
   offsetText,
   offsetError,
   updateOffset,
+  shareFormat = null,
+  onShare,
   onDownload,
+  onShareSummary,
+  canShareText = false,
   onRetryArchive,
   exportStatus,
   archived,
@@ -25,13 +40,42 @@ const MatchExportSheet = ({
   onDismiss,
 }) => {
   const dialogRef = useRef(null);
-  const aligned = alignToVideo(instances, videoOffset);
+  const [offsetOpen, setOffsetOpen] = useState(() => videoOffset !== 0 || Boolean(offsetError));
+
+  // Auto-open offset controls when a non-zero offset or parse error is active
+  useEffect(() => {
+    if (videoOffset !== 0 || offsetError) setOffsetOpen(true);
+  }, [videoOffset, offsetError]);
+
+  const sourceMoments = moments ?? instances;
+  const aligned = alignToVideo(sourceMoments, videoOffset);
   const count = aligned.length;
-  const dropped = instances.length - count;
+  const dropped = sourceMoments.length - count;
   const firstExported = aligned[0];
   const firstOriginal = firstExported
-    ? instances.find((i) => i.uid === firstExported.uid) || firstExported
+    ? sourceMoments.find((i) => i.uid === firstExported.uid) || firstExported
     : null;
+
+  const hasHalves = hasHalvesProp ?? hasSecondHalf(instances);
+  const starredCount = instances.filter((i) => i.starred).length;
+  const showFilterRow = Boolean(setFilter) && (hasHalves || starredCount > 0 || filter.starredOnly || filter.half > 0);
+  const isFiltered = Boolean(filter.half) || Boolean(filter.starredOnly);
+
+  const filterDescription = [
+    filter.half === 1 ? "1st half" : filter.half === 2 ? "2nd half" : "",
+    filter.starredOnly ? "key moments only" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const offsetSummary =
+    videoOffset === 0
+      ? "0:00"
+      : `${videoOffset > 0 ? "before" : "after"} ${formatTime(Math.abs(videoOffset) * 1000)}`;
+
+  const summaryLabel = canShareText ? "Share summary" : "Copy summary";
+  const canExportXml = count > 0 && !offsetError;
+  const canSummary = sourceMoments.length > 0;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -69,6 +113,7 @@ const MatchExportSheet = ({
             <XIcon className="w-5 h-5" />
           </button>
         </div>
+
         <div className="grid grid-cols-2 gap-3">
           <input
             aria-label="Home team"
@@ -85,67 +130,134 @@ const MatchExportSheet = ({
             className={inputClass}
           />
         </div>
-        <div className="border-y border-ink-700 py-4 space-y-2">
-          <h3 className={sectionTitleClass}>Video offset</h3>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <span className="flex-1">Camera started</span>
-            <div className="grid grid-cols-2">
-              {[
-                [1, "before"],
-                [-1, "after"],
-              ].map(([sign, label]) => (
+
+        {showFilterRow && (
+          <div className="border-t border-ink-700 pt-3 space-y-2">
+            <h3 className={sectionTitleClass}>Include</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasHalves && (
+                <div className="inline-grid grid-cols-3 rounded border border-ink-600 overflow-hidden">
+                  {HALF_OPTIONS.map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={filter.half === value}
+                      onClick={() => setFilter((prev) => ({ ...prev, half: value }))}
+                      className={`h-11 px-2.5 text-xs min-[360px]:text-sm font-semibold transition border-r border-ink-600 last:border-r-0 ${
+                        filter.half === value
+                          ? "bg-accent text-on-accent"
+                          : "bg-ink-950 text-ink-200 hover:bg-ink-800"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(starredCount > 0 || filter.starredOnly) && (
                 <button
-                  key={label}
                   type="button"
-                  onClick={() => updateOffset(offsetText, sign)}
-                  aria-pressed={offsetSign === sign}
-                  className={`h-11 px-4 border-b-2 hover:bg-ink-800 ${
-                    offsetSign === sign ? "border-accent-text text-fg" : "border-ink-700 text-ink-400"
+                  aria-pressed={Boolean(filter.starredOnly)}
+                  onClick={() => setFilter((prev) => ({ ...prev, starredOnly: !prev.starredOnly }))}
+                  className={`h-11 px-3 rounded border inline-flex items-center gap-1.5 text-xs min-[360px]:text-sm font-semibold transition ${
+                    filter.starredOnly
+                      ? "border-accent-text bg-accent/15 text-accent-text"
+                      : "border-ink-600 bg-ink-950 text-ink-200 hover:bg-ink-800"
                   }`}
                 >
-                  {label}
+                  <StarIcon filled={Boolean(filter.starredOnly)} className="w-4 h-4 shrink-0" />
+                  <span>Key moments only · {starredCount}</span>
                 </button>
-              ))}
-            </div>
-          </div>
-          <label className="flex items-center justify-between gap-2 text-sm font-semibold">
-            the clock by
-            <input
-              value={offsetText}
-              onChange={(e) => updateOffset(e.target.value, offsetSign)}
-              placeholder="0:00"
-              inputMode="numeric"
-              aria-label="Video offset (m:ss or seconds)"
-              aria-invalid={!!offsetError}
-              className={`w-24 h-11 rounded border bg-ink-950 text-center text-base placeholder-ink-400 focus:outline-none focus:ring-1 ${
-                offsetError
-                  ? "border-live focus:border-live focus:ring-live"
-                  : "border-ink-600 focus:border-accent-text focus:ring-accent-text"
-              }`}
-            />
-          </label>
-          {offsetError ? (
-            <p role="alert" className="text-sm text-live">
-              {offsetError}
-            </p>
-          ) : (
-            <p className="text-sm text-ink-400" aria-live="polite">
-              {videoOffset === 0
-                ? "Leave at 0:00 if you started the clock and the recording together."
-                : firstExported
-                ? `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s. First exported clip: ${firstExported.code} (${formatTime(firstOriginal.start * 1000)} → ${formatTime(firstExported.start * 1000)} in the video).`
-                : instances.length > 0
-                ? "All tagged clips end before the recording starts and will be left out."
-                : `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s in the exported XML.`}
-              {dropped > 0 && count > 0 && (
-                <span className="text-paused">
-                  {" "}
-                  {dropped} {dropped === 1 ? "clip ends" : "clips end"} before the recording starts and will be left out.
-                </span>
               )}
-            </p>
+            </div>
+            {isFiltered && (
+              <p role="status" className="text-xs text-ink-400">
+                Filtered to {sourceMoments.length} of {instances.length} moments ({filterDescription}). Archive keeps the full match.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="border-y border-ink-700 py-1.5">
+          <button
+            type="button"
+            onClick={() => setOffsetOpen((v) => !v)}
+            aria-expanded={offsetOpen}
+            className="w-full h-11 flex items-center justify-between gap-2 text-left rounded px-1 -mx-1 hover:bg-ink-800"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className={sectionTitleClass}>Video offset</span>
+              <span className="text-sm font-semibold text-fg tabular-nums truncate">{offsetSummary}</span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-accent-text">
+              {offsetOpen ? "Hide" : "Edit"}
+            </span>
+          </button>
+
+          {offsetOpen && (
+            <div className="pt-2 pb-2.5 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <span className="flex-1">Camera started</span>
+                <div className="grid grid-cols-2">
+                  {[
+                    [1, "before"],
+                    [-1, "after"],
+                  ].map(([sign, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => updateOffset(offsetText, sign)}
+                      aria-pressed={offsetSign === sign}
+                      className={`h-11 px-4 border-b-2 hover:bg-ink-800 ${
+                        offsetSign === sign ? "border-accent-text text-fg" : "border-ink-700 text-ink-400"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="flex items-center justify-between gap-2 text-sm font-semibold">
+                the clock by
+                <input
+                  value={offsetText}
+                  onChange={(e) => updateOffset(e.target.value, offsetSign)}
+                  placeholder="0:00"
+                  inputMode="numeric"
+                  aria-label="Video offset (m:ss or seconds)"
+                  aria-invalid={!!offsetError}
+                  className={`w-24 h-11 rounded border bg-ink-950 text-center text-base placeholder-ink-400 focus:outline-none focus:ring-1 ${
+                    offsetError
+                      ? "border-live focus:border-live focus:ring-live"
+                      : "border-ink-600 focus:border-accent-text focus:ring-accent-text"
+                  }`}
+                />
+              </label>
+              {offsetError ? (
+                <p role="alert" className="text-sm text-live">
+                  {offsetError}
+                </p>
+              ) : (
+                <p className="text-sm text-ink-400" aria-live="polite">
+                  {videoOffset === 0
+                    ? "Leave at 0:00 if you started the clock and the recording together."
+                    : firstExported
+                    ? `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s. First exported clip: ${firstExported.code} (${formatTime(firstOriginal.start * 1000)} → ${formatTime(firstExported.start * 1000)} in the video).`
+                    : sourceMoments.length > 0
+                    ? "All tagged clips end before the recording starts and will be left out."
+                    : `Clips move ${videoOffset > 0 ? "later" : "earlier"} by ${Math.abs(videoOffset)}s in the exported XML.`}
+                  {dropped > 0 && count > 0 && (
+                    <span className="text-paused">
+                      {" "}
+                      {dropped} {dropped === 1 ? "clip ends" : "clips end"} before the recording starts and will be left out.
+                    </span>
+                  )}
+                </p>
+              )}
+            </div>
           )}
         </div>
+
         <div className="space-y-2.5 text-center">
           {activeContinuousCount > 0 && (
             <p role="status" className="rounded border border-paused/60 bg-paused/10 px-3 py-2 text-xs text-paused text-left">
@@ -154,15 +266,68 @@ const MatchExportSheet = ({
               {activeContinuousCount === 1 ? "it" : "them"} in the XML.
             </p>
           )}
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={count === 0 || !!offsetError}
-            className={`${buttonClass.primary} w-full`}
-          >
-            <DownloadIcon className="w-5 h-5" />
-            Download XML · {count}
-          </button>
+
+          {shareFormat ? (
+            <>
+              <button
+                type="button"
+                onClick={onShare}
+                disabled={!canExportXml}
+                className={`${buttonClass.primary} w-full`}
+              >
+                <ShareIcon className="w-5 h-5" />
+                {shareFormat === "txt" ? `Share as .txt · ${count}` : `Share XML · ${count}`}
+              </button>
+              {shareFormat === "txt" && (
+                <p className="text-xs text-ink-400 text-left">
+                  This browser cannot share .xml files; rename .txt to .xml before importing, or download and attach the file.
+                </p>
+              )}
+              <div className={`grid gap-2 ${onShareSummary ? "grid-cols-2" : "grid-cols-1"}`}>
+                <button
+                  type="button"
+                  onClick={onDownload}
+                  disabled={!canExportXml}
+                  className={`${buttonClass.secondary} w-full px-2 text-xs min-[360px]:text-sm whitespace-nowrap`}
+                >
+                  <DownloadIcon className="w-4 h-4 shrink-0" />
+                  Download XML
+                </button>
+                {onShareSummary && (
+                  <button
+                    type="button"
+                    onClick={onShareSummary}
+                    disabled={!canSummary}
+                    className={`${buttonClass.secondary} w-full px-2 text-xs min-[360px]:text-sm whitespace-nowrap`}
+                  >
+                    {summaryLabel}
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onDownload}
+                disabled={!canExportXml}
+                className={`${buttonClass.primary} w-full`}
+              >
+                <DownloadIcon className="w-5 h-5" />
+                Download XML · {count}
+              </button>
+              {onShareSummary && (
+                <button
+                  type="button"
+                  onClick={onShareSummary}
+                  disabled={!canSummary}
+                  className={`${buttonClass.secondary} w-full`}
+                >
+                  {summaryLabel}
+                </button>
+              )}
+            </>
+          )}
 
           {exportStatus && (
             <div
@@ -194,18 +359,20 @@ const MatchExportSheet = ({
             {archived && (
               <p className={`text-xs ${archiveChanges ? "text-paused" : "text-ink-200"}`}>
                 {archiveChanges
-                  ? `${archiveChanges} since last export. Downloading updates the archive.`
+                  ? `${archiveChanges} since last export. Exporting updates the archive.`
                   : "Up to date in archive."}
               </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onNewMatch}
-            className="h-11 px-3 rounded text-sm font-semibold text-live hover:bg-live/10"
-          >
-            New match
-          </button>
+          <div className="border-t border-ink-700 pt-2">
+            <button
+              type="button"
+              onClick={onNewMatch}
+              className="h-11 px-3 rounded text-sm font-semibold text-live hover:bg-live/10"
+            >
+              New match
+            </button>
+          </div>
         </div>
       </div>
     </dialog>

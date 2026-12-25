@@ -58,6 +58,12 @@ export const GridIcon = (props) => (
   </svg>
 );
 
+export const ShirtIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M8.5 4L3 7l2 5 2.5-1v9h9v-9l2.5 1 2-5-5.5-3a3.5 3.5 0 0 1-7 0z" />
+  </svg>
+);
+
 export const UserIcon = (props) => (
   <svg {...svgProps(props)}>
     <circle cx="12" cy="8" r="4" />
@@ -118,5 +124,31 @@ export const SunIcon = (props) => (
 export const MoonIcon = (props) => (
   <svg {...svgProps(props)}>
     <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+  </svg>
+);
+
+// Outline when off, filled when on
+export const StarIcon = ({ filled, ...props }) => (
+  <svg {...svgProps(props)}>
+    <path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.8l6-.7z" fill={filled ? "currentColor" : "none"} />
+  </svg>
+);
+
+export const PlusIcon = (props) => (
+  <svg {...svgProps({ strokeWidth: 2.5, ...props })}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+export const MinusIcon = (props) => (
+  <svg {...svgProps({ strokeWidth: 2.5, ...props })}>
+    <path d="M5 12h14" />
+  </svg>
+);
+
+export const ShareIcon = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M12 15V3.5M7.5 7.5L12 3l4.5 4.5" />
+    <path d="M5 11v9.5h14V11" />
   </svg>
 );
