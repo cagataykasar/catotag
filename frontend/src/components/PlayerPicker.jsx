@@ -72,11 +72,13 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip, skipLabel = 
     };
   }, [squad]);
 
+  // `players` marks several at once, for moments that take more than one
+  const isAssigned = (p) => (moment?.players || [moment?.player]).some((assigned) => isSamePlayer(assigned, p));
   const hasPitch = pitchPlayers.length > 0;
   const hasToggle = hasPitch && benchPlayers.length > 0;
   const visiblePlayers = !hasPitch ? allSorted : showBench ? benchPlayers : pitchPlayers;
   const keyLabels = useMemo(() => buildKeyLabels(allSorted), [allSorted]);
-  const assignedOnBench = hasToggle && benchPlayers.some((p) => isSamePlayer(moment?.player, p));
+  const assignedOnBench = hasToggle && benchPlayers.some(isAssigned);
 
   if (allSorted.length === 0) return null;
 
@@ -131,7 +133,7 @@ const PlayerPicker = ({ moment, minute, squad = [], onPick, onSkip, skipLabel = 
       <div className="player-picker-keys grid grid-cols-4 gap-1.5 p-2.5 max-h-[188px] lg:max-h-[280px] overflow-y-auto overscroll-contain">
         {visiblePlayers.map((player) => {
           const { big, small } = keyLabels.get(player.id) || playerKeyText(player);
-          const assigned = isSamePlayer(moment?.player, player);
+          const assigned = isAssigned(player);
           const fullLabel = playerLabel(player);
           return (
             <button

@@ -74,10 +74,10 @@ test("a first-half export of a match with two halves still names the half", () =
   expect(labels(generateXmlFromInstances([goal], 0, true))).toEqual([["Event", "GOAL"], ["Half", "1st half"]]);
 });
 
-test("ball possession is exported in video time", () => {
+test("a moment with ball possession names each player once, without times", () => {
   const player = { id: "a", number: 10, name: "Arda" };
-  const xml = generateXmlFromInstances([{ ...goal, touches: [{ player, start: 12, end: 15 }] }], 60);
-  expect(labels(xml)).toEqual([["Event", "GOAL"], ["Player", "10 Arda"], ["On ball 1", "10 Arda 01:12-01:15"]]);
+  const touches = [{ player, start: 12, end: 15 }, { player, start: 16, end: 18 }];
+  expect(labels(generateXmlFromInstances([{ ...goal, touches }]))).toEqual([["Event", "GOAL"], ["Player", "10 Arda"]]);
 });
 
 test("ball possession clips follow their moment under one code, in video time", () => {

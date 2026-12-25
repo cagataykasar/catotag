@@ -26,6 +26,7 @@ import PlayerPicker from "../components/PlayerPicker";
 import ClockGlyph from "../components/ClockGlyph";
 import { buttonClass, sectionTitleClass } from "../components/ui";
 import {
+  addedPlayers,
   closeTouches,
   countByCode,
   filterMoments,
@@ -33,6 +34,7 @@ import {
   labelsChanged,
   matchMinute,
   matchSummary,
+  momentPlayers,
   shiftTouches,
   tapSecond,
   withBallClips,
@@ -417,7 +419,19 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
   // The moment is already stored: the picker only adds the player, and the next tag tap closes it
   const askPlayer = (tag, inst) => setPicker(tag.player && squad.length > 0 ? { uid: inst.uid, justTagged: true } : null);
 
+  // A continuous moment takes several players: each tap adds or removes one and the list stays open.
+  // Players tapped on the ball belong to the moment and stay.
+  const togglePlayer = (inst, { id, number, name }) => {
+    const added = addedPlayers(inst);
+    const players = added.some((p) => p.id === id) ? added.filter((p) => p.id !== id) : [...added, { id, number, name }];
+    updateInstance(inst.uid, { player: null, players });
+  };
+
   const assignPlayer = (inst, { id, number, name }) => {
+    if (inst.continuous) {
+      if (!inst.touches?.some((t) => t.player.id === id)) togglePlayer(inst, { id, number, name });
+      return;
+    }
     updateInstance(inst.uid, { player: { id, number, name } });
     setPicker(null);
     showMomentToast(
@@ -874,8 +888,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                 />
                 <span className="font-display text-base font-bold uppercase truncate">
                   {toast.title}
-                  {toastMoment?.player && (
-                    <span className="text-accent-text normal-case"> {shortPlayerLabel(toastMoment.player)}</span>
+                  {toastMoment && addedPlayers(toastMoment).length > 0 && (
+                    <span className="text-accent-text normal-case"> {addedPlayers(toastMoment).map(shortPlayerLabel).join(", ")}</span>
                   )}
                 </span>
                 <span
@@ -1219,7 +1233,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
           <section className="border-t border-ink-700 pt-2 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
             {pickerMoment && (
               <PlayerPicker
-                moment={pickerMoment}
+                moment={pickerMoment.continuous ? { ...pickerMoment, players: [...momentPlayers(pickerMoment).values()] } : pickerMoment}
+                skipLabel={pickerMoment.continuous ? "Done" : "Skip"}
                 minute={matchMinute(pickerMoment)}
                 squad={squad}
                 onPick={(player) => assignPlayer(pickerMoment, player)}
@@ -1296,8 +1311,8 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                                 </span>
                               )}
                             </span>
-                            {inst.player && (
-                              <span className="block truncate text-xs text-ink-200">{playerLabel(inst.player)}</span>
+                            {addedPlayers(inst).length > 0 && (
+                              <span className="block truncate text-xs text-ink-200">{addedPlayers(inst).map(playerLabel).join(", ")}</span>
                             )}
                             {inst.touches?.length > 0 && (
                               <button
@@ -1362,7 +1377,7 @@ const Match = ({ onGoToTags, onGoToSquad }) => {
                                 onClick={() => (squad.length > 0 ? setPicker({ uid: inst.uid }) : onGoToSquad())}
                                 className="h-11 px-2.5 rounded border border-ink-600 text-xs font-semibold hover:bg-ink-800"
                               >
-                                {inst.player ? "Change player" : "Add player"}
+                                {inst.continuous ? "Players" : inst.player ? "Change player" : "Add player"}
                               </button>
                             )}
                             <button

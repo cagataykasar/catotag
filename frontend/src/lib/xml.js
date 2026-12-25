@@ -1,4 +1,4 @@
-import { hasSecondHalf, momentLabels, shiftTouches, withBallClips } from "./moments";
+import { hasSecondHalf, momentLabels, withBallClips } from "./moments";
 import { readStored } from "./useStoredState";
 
 // Whether an XML also gets a clip per spell on the ball; chosen in the export sheet, kept on the device
@@ -16,7 +16,6 @@ export const alignToVideo = (instances, offsetSec = 0) =>
       ...inst,
       start: Math.max(0, Number(inst.start ?? 0) + offsetSec),
       end: Number(inst.end ?? 0) + offsetSec,
-      ...(inst.touches && { touches: shiftTouches(inst.touches, offsetSec) }),
     }))
     .filter((inst) => inst.end > 0);
 
@@ -45,7 +44,7 @@ export const generateXmlFromInstances = (instancesList, offsetSec = 0, withHalf 
     xml += "        <group>Event</group>\n";
     xml += `        <text>${labelText}</text>\n`;
     xml += "      </label>\n";
-    // Player, star, outcome, half and time on the ball follow the event label, so importers that read one label see no change
+    // Players, star, outcome and half follow the event label, so importers that read one label see no change
     momentLabels(inst, withHalf).forEach(({ group, text }) => {
       xml += "      <label>\n";
       xml += `        <group>${group}</group>\n`;

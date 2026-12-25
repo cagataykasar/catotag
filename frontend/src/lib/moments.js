@@ -3,6 +3,7 @@ import { playerLabel } from "./squad";
 
 // A tagged moment ("instance") may carry, on top of its code and clip range:
 //   player:  { id, number, name } copied from the squad when it was assigned
+//   players: more players, added by hand to a continuous moment
 //   starred: a key moment
 //   outcome: "good" | "bad"
 //   period:  2 when it was tagged in the second half
@@ -34,8 +35,9 @@ export const shiftTouches = (touches, deltaSec) =>
 
 export const touchSeconds = (touch) => Math.max(1, Math.round(touch.end - touch.start));
 
-// Labels hold plain text, so editing software can only jump to a clip. This adds one clip per spell
-// on the ball, all under one code per tag ("BUILD-UP ON BALL") so they share a single timeline row.
+// Labels hold plain text, so editing software can only jump to a clip. The moment itself only
+// names its players; this adds one clip per spell on the ball, all under one code per tag
+// ("BUILD-UP ON BALL") so they share a single timeline row.
 export const withBallClips = (instances) =>
   instances.flatMap((inst) => [
     inst,
@@ -48,10 +50,13 @@ export const withBallClips = (instances) =>
     })),
   ]);
 
+// Assigned by hand, as opposed to tapped while the ball was moving
+export const addedPlayers = (inst) => [inst.player, ...(inst.players || [])].filter(Boolean);
+
 // Everyone involved in a moment, each player once
-const momentPlayers = (inst) => {
+export const momentPlayers = (inst) => {
   const players = new Map();
-  for (const p of [inst.player, ...(inst.touches || []).map((t) => t.player)]) {
+  for (const p of [...addedPlayers(inst), ...(inst.touches || []).map((t) => t.player)]) {
     const key = playerLabel(p);
     if (key && !players.has(key)) players.set(key, p);
   }
@@ -73,14 +78,6 @@ export const momentLabels = (inst, withHalf = false) => {
   if (inst.starred) labels.push({ group: "Highlight", text: "Starred" });
   if (inst.outcome) labels.push({ group: "Outcome", text: inst.outcome === "good" ? "Good" : "Bad" });
   if (withHalf) labels.push({ group: "Half", text: periodLabel(inst.period) });
-  // Editing software may keep only the last label of a group, so every spell gets its own numbered
-  // group; the leading zero keeps ten or more spells in order where groups are sorted by name.
-  const touches = inst.touches || [];
-  const digits = String(touches.length).length;
-  for (const [i, t] of touches.entries()) {
-    const group = `On ball ${String(i + 1).padStart(digits, "0")}`;
-    labels.push({ group, text: `${playerLabel(t.player)} ${formatTime(t.start * 1000)}-${formatTime(t.end * 1000)}` });
-  }
   return labels;
 };
 
@@ -149,8 +146,7 @@ export const matchSummary = ({ instances, teamA, teamB, elapsedMs, half = 0, sta
   if (starred.length) {
     lines.push("", "Key moments");
     for (const i of starred) {
-      const player = playerLabel(i.player);
-      lines.push(`★ ${matchMinute(i)}' ${i.code}${player ? `, ${player}` : ""}`);
+      lines.push([`★ ${matchMinute(i)}' ${i.code}`, ...momentPlayers(i).keys()].join(", "));
     }
   }
   return lines.join("\n");
